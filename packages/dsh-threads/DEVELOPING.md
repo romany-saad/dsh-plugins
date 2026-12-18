@@ -33,6 +33,8 @@ What that gives, from the DSH source (0.2.1-rc.2):
 
 The dsh-session README asks plugins outside the DSH repository not to call `appendPluginRecord`. Its CI check covers only the DSH repository. We use it because it is the one writer that keeps a live session's log, its in-memory state and persistence in step. If DSH adds a public plugin-record API, move to it.
 
+Where it lives depends on the DSH version. DSH 0.3.0 moved it from `@deepseek-ai/dsh-session` to the new package `@deepseek-ai/dsh-session-store` (DSH's upgrade guide `v0.2.3-alpha.3/session-store-package`); DSH 0.2.2 has no such package. `lib/plugin-record.js` imports the new package first and falls back to the old one, once, when the module loads (a top-level `await` in `index.js`); if neither exports it, loading fails with both reasons. Both are peers, so DSH's profile resolver routes each import to the copy the running DSH ships; `dsh-session-store` is optional, so a DSH 0.2 profile installs without it. Never add `dsh-session-store` as a dev or regular dependency: a copy next to the plugin would be what a DSH 0.2 import finds, since DSH 0.2 has none to route to. For the same reason the repository's `pnpm-workspace.yaml` sets `autoInstallPeers: false`, as the profiles DSH creates do; otherwise pnpm installs the optional peer into this package for development. `test/plugin-record.test.js` covers both paths and the failure, and fails if a copy appears.
+
 Writes need a live session (`sessions.get(id)`), and answer `inactive` (409) otherwise. Writing to a stopped session would need a persistence write handle and its lock, as dsh-message-feedback does. That is deferred.
 
 ### The reply

@@ -1,2 +1,7 @@
 packages:
   - packages/*
+
+# Like the profiles DSH creates: a plugin's peers come from DSH, never a copy
+# installed next to it. dsh-threads relies on this for its optional
+# @deepseek-ai/dsh-session-store peer (packages/dsh-threads/DEVELOPING.md).
+autoInstallPeers: false

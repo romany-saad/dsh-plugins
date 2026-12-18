@@ -20,12 +20,14 @@ The panel and the strip only show the board. They run no command and change noth
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.10
+dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.11
 ```
 
-If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.10&path:packages/dsh-cockpit'`.
+If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.11&path:packages/dsh-cockpit'`.
 
 The Board tab, the strip and the chat cards need a profile with `@deepseek-ai/dsh-web-app`, such as `web`.
+
+It needs DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line, and is tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4.
 
 ## Configure
 

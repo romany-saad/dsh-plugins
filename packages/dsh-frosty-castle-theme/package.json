@@ -1,6 +1,6 @@
 {
   "name": "@rs-dsh/dsh-frosty-castle-theme",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Frosty Castle Theme: a dark-fantasy frost palette, stone-and-iron frame, crest and carved controls for DSH Web.",
   "license": "MIT",
   "type": "module",
@@ -64,6 +64,6 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+    "dsh": ">=0.2.1-rc.2 <0.4.0-0"
   }
 }
