@@ -9,16 +9,16 @@ Give DSH Web a frozen-castle look: an icy fantasy frame with long iron rails, do
 This is a release candidate. It is published to npm's `next` tag, so name the version:
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-frosty-castle-theme@0.1.0-rc.1
+dsh plugin --profile <name> add @rs-dsh/dsh-frosty-castle-theme@0.1.0-rc.2
 ```
 
-If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-frosty-castle-theme@0.1.0-rc.1&path:packages/dsh-frosty-castle-theme'`.
+If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-frosty-castle-theme@0.1.0-rc.2&path:packages/dsh-frosty-castle-theme'`.
 
 From a checkout: `dsh plugin --profile <name> add ./packages/dsh-core ./packages/dsh-frosty-castle-theme`.
 
 ## Requirements
 
-DSH 0.2.1-rc.2 and a profile with @deepseek-ai/dsh-web-app.
+DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line, and a profile with @deepseek-ai/dsh-web-app. It is tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4.
 
 ## Use
 

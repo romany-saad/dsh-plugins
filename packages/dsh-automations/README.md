@@ -7,20 +7,20 @@ Keep your [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) au
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-automations@0.2.0-rc.3
+dsh plugin --profile <name> add @rs-dsh/dsh-automations@0.2.0-rc.4
 ```
 
 To install from this repository instead, pinned to the release tag:
 
 ```sh
-dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-automations@0.2.0-rc.3&path:packages/dsh-automations'
+dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-automations@0.2.0-rc.4&path:packages/dsh-automations'
 ```
 
 Restart DSH after installing.
 
 ## Requirements
 
-- DSH 0.2.2-rc.1 or later. It is tested with 0.2.2-rc.1. DSH 0.2.2 changed how plugins talk to the Schedule, so on DSH 0.2.1 stay on the previous release, 0.2.0-rc.2.
+- DSH 0.2.2-rc.1 or later, up to the DSH 0.3 line. It is tested with 0.2.2-rc.5 and 0.3.0-rc.4. DSH 0.2.2 changed how plugins talk to the Schedule, so on DSH 0.2.1 stay on the previous release, 0.2.0-rc.2.
 - A profile with the Schedule (`@deepseek-ai/dsh-schedule`), which the `web` profile has. Its **Automation tasks** page, where you see and edit tasks, is part of `@deepseek-ai/dsh-web-app`.
 
 ## Use

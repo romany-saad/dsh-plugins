@@ -14,7 +14,7 @@ import {
  * @param {() => object|undefined} o.sessions       ctx.sessions, or undefined while it is away
  * @param {() => object|undefined} o.sessionQuery   ctx.sessionQuery
  * @param {() => object|undefined} o.llm            ctx.llm
- * @param {object} o.session           { appendPluginRecord } from @deepseek-ai/dsh-session
+ * @param {object} o.session           { appendPluginRecord } from DSH (lib/plugin-record.js)
  * @param {object} o.llmLib            { BlockAssembler, createToolResultMessage, ReasoningEffortId } from @deepseek-ai/dsh-llm
  * @param {(o: { cwd: string|undefined, signal: AbortSignal }) => Promise<object[]>} [o.extraTools]
  *   the replier's tools beyond the session (files, web), for runReply

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.5
+
+- **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it. `engines.dsh` is now `>=0.2.1-rc.2 <0.4.0-0`. You see no change: the screens are the same as before.
+
 ## 0.3.4
 
 - **Works with DSH 0.2.2-rc.1.** DSH 0.2.2 adds its own quoting (a **Quote text** button that inserts a Markdown blockquote), which took the name dsh-quote used for its sent-message cards, so the plugin failed to start (`web boot: 1 entry did not activate`). It now uses its own name. Both buttons work side by side, and quotes you sent before still show as cards.

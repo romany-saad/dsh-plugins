@@ -1,6 +1,6 @@
 {
   "name": "@rs-dsh/dsh-core",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Shared UI layer for the rs-dsh DSH plugins: one selection toolbar, anchored cards and DSH's own components, so the plugins look like DSH and stay small.",
   "license": "MIT",
   "type": "module",
@@ -47,7 +47,7 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.1-rc.2"
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.1-rc.2 <0.4.0-0"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.1-rc.2",
@@ -57,6 +57,6 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+    "dsh": ">=0.2.1-rc.2 <0.4.0-0"
   }
 }

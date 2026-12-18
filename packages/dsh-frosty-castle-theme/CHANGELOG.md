@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-rc.2
+
+- **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4, in light and dark. Before, DSH 0.3 refused to load it. `engines.dsh` is now `>=0.2.1-rc.2 <0.4.0-0`. You see no change: the screens are the same as before. The experimental page inset still runs only on the DSH build it was made for (0.2.1-rc.2), as before, and stays off on others.
+
 ## 0.1.0-rc.1
 
 First release candidate, published under the name `@rs-dsh/dsh-frosty-castle-theme` (Frosty Castle Theme).

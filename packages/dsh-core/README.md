@@ -9,14 +9,14 @@ The shared base of the rs-dsh plugins for DeepSeek Harness. It gives them one se
 Install the plugins you want. Each one brings this package and adds it to the profile:
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-threads@0.5.0 @rs-dsh/dsh-quote@0.3.4 @rs-dsh/dsh-drafts@0.1.2
+dsh plugin --profile <name> add @rs-dsh/dsh-threads@0.5.1 @rs-dsh/dsh-quote@0.3.5 @rs-dsh/dsh-drafts@0.1.3
 ```
 
 Then reload the DSH web page. However many rs-dsh plugins you install, the core runs once.
 
 ## Requirements
 
-- DSH 0.2.1-rc.2 or later. It is tested with 0.2.1-rc.2.
+- DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line. It is tested with 0.2.2-rc.5 and 0.3.0-rc.4.
 - A profile with the web GUI (`@deepseek-ai/dsh-web-app`), such as `web`.
 
 ## What you see
