@@ -2,12 +2,16 @@
 // session log and answers them with the session's own model. The routes
 // come and go with the host connection and with this plugin.
 import z from '@deepseek-ai/schemastery'
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
 import { BlockAssembler, ReasoningEffortId, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import { MAX_CONFIG, resolveConfig } from './lib/config.js'
 import { FILE_TOOL_SCHEMAS, WEB_TOOL_SCHEMAS, fileTools, webTools } from './lib/host-tools.js'
+import { resolveAppendPluginRecord } from './lib/plugin-record.js'
 import { registerRoutes } from './lib/route.js'
 import { createCommentService } from './lib/service.js'
+
+// DSH 0.3 exports it from @deepseek-ai/dsh-session-store, DSH 0.2 from
+// @deepseek-ai/dsh-session; resolved once, when DSH loads the plugin.
+const { appendPluginRecord } = await resolveAppendPluginRecord()
 
 export const name = 'dsh-threads'
 

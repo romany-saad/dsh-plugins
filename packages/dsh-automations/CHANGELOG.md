@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0-rc.4
+
+- **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it. It still needs DSH 0.2.2-rc.1 or later. `engines.dsh` is now `>=0.2.2-rc.1 <0.4.0-0`. You see no change: the screens are the same as before. Your task files and schedules are unchanged.
+
 ## 0.2.0-rc.3
 
 - **Works with DSH 0.2.2-rc.1, and needs it.** DSH 0.2.2-rc.1 changed how plugins create, change and read Schedule tasks, and how they read and steer conversations. 0.2.0-rc.2 still used the old forms, so every sync failed for every task. Depending on the task, the error was `invalid_rule: timing must contain exactly kind and its matching selector.` or `ctx.sessionController.inspect is not a function`. Tasks already on the Schedule kept running, but changes to their files no longer reached it. `engines.dsh` is now `>=0.2.2-rc.1 <0.3.0-0`.

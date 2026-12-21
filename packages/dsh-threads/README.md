@@ -9,7 +9,7 @@ Comment on any passage of a DeepSeek Harness conversation. The passage stays hig
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-threads@0.5.0
+dsh plugin --profile <name> add @rs-dsh/dsh-threads@0.5.1
 ```
 
 Then reload the DSH web page.
@@ -17,14 +17,14 @@ Then reload the DSH web page.
 To install from this repository instead, pinned to the release tag:
 
 ```sh
-dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-threads@0.5.0&path:packages/dsh-threads'
+dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-threads@0.5.1&path:packages/dsh-threads'
 ```
 
 The package adds itself, and the shared [rs-dsh core](https://github.com/romany-saad/dsh-plugins/tree/main/packages/dsh-core) it is drawn with, to the profile. Do not also add `dsh-threads` or `dsh-core` to the profile's own `cordis.patch.yml`.
 
 ## Requirements
 
-- DSH 0.2.1-rc.2 or later. It is tested with 0.2.1-rc.2.
+- DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line. It is tested with 0.2.2-rc.5 and 0.3.0-rc.4.
 - A profile with the web GUI (`@deepseek-ai/dsh-web-app`), such as `web`. The plugin works in the web GUI only.
 - A browser with the CSS Custom Highlight API: current Chrome, Edge, Safari or Firefox.
 

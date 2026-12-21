@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-rc.11
+
+- **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it. `engines.dsh` is now `>=0.2.1-rc.2 <0.4.0-0`. You see no change: the screens are the same as before. Boards you have keep working.
+
 ## 0.6.0-rc.10
 
 - **Running shows nested running agents.** In the Agents view, **Running** hid an agent that had finished, and so also every agent still running under it: a finished parent with a running subagent left the view empty, or saying "No subagents are running". Running now keeps a finished agent when one below it still runs, dimmed, so the path down to the running one stays visible.

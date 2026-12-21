@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. DSH 0.3 refused to load 0.5.0, and even when allowed, its server part failed to start (`does not provide an export named 'appendPluginRecord'`), so comments could not be saved. DSH 0.3 moved the function that saves a thread into its new `@deepseek-ai/dsh-session-store` package; the plugin now takes it from there, and from `@deepseek-ai/dsh-session` on DSH 0.2. `engines.dsh` is now `>=0.2.1-rc.2 <0.4.0-0`. You see no change: the screens are the same as before, and threads are saved in the session the same way.
+
 ## 0.5.0
 
 - Configure reply behavior and thread limits from the Threads component on the Plugins page. Numeric settings have upper bounds; existing profile overrides above them must be reduced.

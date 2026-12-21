@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it, and with it every rs-dsh plugin that uses it. `engines.dsh` is now `>=0.2.1-rc.2 <0.4.0-0`. You see no change: the screens are the same as before.
+
 ## 0.1.4
 
 - **Settings form components.** `ui.SettingsForm`, `ui.SettingsValueField`, `ui.SettingsFormModel` and `ui.settingsNumberField` are DSH's own staged settings form, so a plugin can show its options on its page under Plugins. dsh-frost uses them for its Border width.
