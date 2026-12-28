@@ -62,7 +62,20 @@ export function apply(ctx, rawConfig) {
       content: [{ type: 'text', text: replyPrompt(thread, text) }],
     }, new AbortController().signal)
   }
-  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, updates, deliver }))
+  // Resolving a thread tells its agent without waking it: a loaded session gets the signal
+  // now, for its next step or turn, and any other when it is loaded (agent/created below).
+  let agents
+  ctx.inject(['agents'], (c) => {
+    agents = c.agents
+    c.effect(() => () => { agents = undefined })
+  })
+  const sendSignals = async (agent) => {
+    if (!agent?.session?.id || !updates.hasSignals(agent.session.id)) return
+    for (const message of await updates.takeSignals(agent.session.id)) agent.inject(message)
+  }
+  const signal = (sessionId) => sendSignals(agents?.get(sessionId))
+    .catch((error) => ctx.logger?.warn?.('dsh-cockpit: a resolve signal was not sent: ' + (error?.message ?? error)))
+  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, updates, deliver, signal }))
   if (!config.tools.enabled) return
   // Subagents report to their parent: they get no updates context.
   const subagents = new Set()
@@ -136,6 +149,7 @@ export function apply(ctx, rawConfig) {
     if (!agent?.session?.id) return
     const sid = agent.session.id
     if (agent.session.header?.origin === 'subagent') subagents.add(sid)
+    await sendSignals(agent).catch(() => {})
     const boundKey = await store.readBinding(sid).catch(() => undefined)
     if (boundKey) {
       if (config.replaces.todo && agent.session.parent === undefined) restrictTodo(agent)

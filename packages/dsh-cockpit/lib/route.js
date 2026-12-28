@@ -122,7 +122,7 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
  */
-export function createUpdatesHandler(updates, deliver, bindings = async () => new Map()) {
+export function createUpdatesHandler(updates, deliver, bindings = async () => new Map(), signal = async () => {}) {
   // A thread written before its session opened a board takes the one it has now.
   const view = async (sessionId) => {
     const v = updates.view(sessionId)
@@ -148,7 +148,7 @@ export function createUpdatesHandler(updates, deliver, bindings = async () => ne
           await updates.undoReply(a.id, messageId)
           return json({ error: 'The session did not take the reply: ' + (error?.message ?? error) }, 502)
         }
-      } else if (a.action === 'resolve' || a.action === 'reopen') await updates.userResolve(a.id, a.action === 'resolve')
+      } else if (a.action === 'resolve' || a.action === 'reopen') await signal((await updates.userResolve(a.id, a.action === 'resolve')).sessionId)
       else if (a.action === 'unattended') await updates.setUnattended(a)
       else return json({ error: 'unknown action' }, 400)
       return json(await view(a.sessionId))
@@ -159,10 +159,10 @@ export function createUpdatesHandler(updates, deliver, bindings = async () => ne
   }
 }
 
-export function registerRoutes(ctx, { dataDir, config, updates, deliver }) {
+export function registerRoutes(ctx, { dataDir, config, updates, deliver, signal }) {
   if (updates) {
     const store = createStore({ dataDir })
-    const handle = createUpdatesHandler(updates, deliver, () => store.readBindings())
+    const handle = createUpdatesHandler(updates, deliver, () => store.readBindings(), signal)
     ctx.connection.fetch.register({
       path: UPDATES_ROUTE,
       methods: ['GET', 'POST'],

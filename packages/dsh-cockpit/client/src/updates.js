@@ -45,6 +45,11 @@ export const UPDATES_CSS = [
   '.dshc-reply-h:hover{text-decoration:underline}',
   '.dshc-reply-t{white-space:pre-wrap}',
   '.dshc-reply-at{padding-right:4px;font-size:13px;line-height:24px;color:var(--dsw-alias-label-tertiary)}',
+  '.dshc-sig{display:flex;justify-content:flex-end}',
+  '.dshc-sig button{display:inline-flex;align-items:center;gap:6px;max-width:82%;padding:3px 10px;border:.5px solid var(--dsw-alias-border-l3);border-radius:999px;corner-shape:round;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer}',
+  '.dshc-sig button:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+  '.dshc-sig svg{flex:none;color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 80%,var(--dsw-alias-label-primary))}.dshc-sig[data-action=reopened] svg{color:inherit}',
+  '.dshc-sig span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.dshc-done-h{display:flex;align-items:center;gap:4px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;font-weight:500;color:var(--dshc-s);cursor:pointer}',
 ].join('\n')
 
@@ -71,6 +76,19 @@ export const replyDefinition = {
     const location = context.start?.location ?? { kind: 'unresolved' }
     return { key: context.key, kind: REPLY_NODE, id: context.id, target: 'chat', anchorSeq: seq, location,
       groupTree: location.kind === 'step' && location.step.step === 1 ? 'exchange' : 'input', visibility: 'visible', data }
+  },
+}
+
+/** The signal of a resolved or reopened thread (signalMessage in lib/updates.js), drawn as one line in the chat. */
+export const SIGNAL_NODE = 'cockpit-update-signal'
+export const signalDefinition = {
+  ...replyDefinition,
+  kind: SIGNAL_NODE,
+  match: (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === SIGNAL_NODE ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
+  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action }),
+  buildViewNode: (context) => {
+    const node = replyDefinition.buildViewNode(context)
+    return node && { ...node, kind: SIGNAL_NODE }
   },
 }
 
@@ -260,6 +278,13 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('span', { className: 'dshc-reply-at' }, at))
   }
 
+  /** "✓ You resolved U5 · title", in the chat where the agent got it. */
+  function SignalLine({ data, openUpdates }) {
+    const Icon = primitives() && primitives()[data.action === 'reopened' ? 'IconRefreshOutlineRegular' : 'IconCheckCircleOutlineRegular']
+    return h('div', { className: 'dshc-sig', 'data-update-signal': data.id, 'data-action': data.action },
+      h('button', { type: 'button', title: 'Open Updates', onClick: openUpdates }, Icon ? h(Icon, { size: 14 }) : null, h('span', null, 'You ' + data.action + ' ' + data.id + ' · ' + data.title)))
+  }
+
   /** One line above the message box while the session is unattended or has open updates. */
   function UpdatesStrip({ data, sessionId, open }) {
     if (!data) return null
@@ -271,5 +296,5 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('div', { className: 'dshc-strip', role: 'button', tabIndex: 0, 'aria-label': words + ' · Updates', onClick: open, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } } },
         h('span', { className: 'dshc-focus dshc-trunc' }, words), h('span', { className: 'dshc-go' }, 'Updates ›')))
   }
-  return { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard }
+  return { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine }
 }

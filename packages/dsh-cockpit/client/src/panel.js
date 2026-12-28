@@ -16,7 +16,7 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { REPLY_NODE, UPDATES_CSS, makeUpdates, replyDefinition } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, makeUpdates, replyDefinition, SIGNAL_NODE, signalDefinition } = require('./updates.js')
 const h = React.createElement
 
 /**
@@ -360,7 +360,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 
 function useStyle() {
   React.useEffect(() => {
@@ -1397,6 +1397,10 @@ function UpdatesMain({ useSessions, openSession }) {
   const titles = useTitles(sessions)
   return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, sessions, openSession }))
 }
+function UpdateSignalNode({ node, openUpdates }) {
+  useStyle()
+  return h(SignalLine, { data: node.data, openUpdates })
+}
 function UpdateReplyNode({ node, openUpdates }) {
   useStyle()
   return h(ReplyCard, { data: node.data, openUpdates })
@@ -1662,11 +1666,13 @@ function apply(ctx) {
   if (typeof ctx.inject === 'function') {
     // Replies sent from Updates draw as a card in the chat instead of the text the agent gets.
     ctx.inject(['uiConversation'], (chatCtx) => {
-      chatCtx.slots.inject('conversation.chat.node', () => chatCtx.slots.register({
-        name: 'conversation.chat.node', key: REPLY_NODE,
-        inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }) }),
-      }, UpdateReplyNode))
-      chatCtx.uiConversation.events.register(replyDefinition)
+      for (const [key, definition, View] of [[REPLY_NODE, replyDefinition, UpdateReplyNode], [SIGNAL_NODE, signalDefinition, UpdateSignalNode]]) {
+        chatCtx.slots.inject('conversation.chat.node', () => chatCtx.slots.register({
+          name: 'conversation.chat.node', key,
+          inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }) }),
+        }, View))
+        chatCtx.uiConversation.events.register(definition)
+      }
     })
     ctx.inject(['contextMenus'], (menuCtx) => {
       menuCtx.effect(() => menuCtx.contextMenus.register({

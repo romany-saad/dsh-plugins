@@ -1,6 +1,7 @@
 // Updates: threads the agent writes for a user who is not following the chat,
 // and the Unattended switch. One JSON file beside the boards, held in memory
 // so the per-turn prompt context can read it synchronously. No DSH imports.
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BoardError, writeJsonAtomic } from './store.js'
@@ -132,11 +133,21 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     }),
     userResolve: (id, resolved) => change((s) => {
       const t = find(s, id)
+      // The signal the agent gets; undoing a resolve it has not seen yet leaves nothing to tell.
+      if (t.signal) delete t.signal
+      else t.signal = resolved ? (waitsForUser(t) && t.replies ? 'dismissed' : 'resolved') : 'reopened'
       if (resolved) close(t, 'user')
       else reopen(t)
       t.updatedAt = now()
       return t
     }),
+    hasSignals: (sessionId) => state.threads.some((t) => t.sessionId === sessionId && t.signal),
+    /** The session's signals not sent yet, as messages; each is handed out once. */
+    takeSignals: (sessionId) => change((s) => s.threads.filter((t) => t.sessionId === sessionId && t.signal).map((t) => {
+      const message = signalMessage(t)
+      delete t.signal
+      return message
+    })),
     setUnattended: ({ sessionId, all, on }) => change((s) => {
       if (typeof on !== 'boolean') throw new BoardError('invalid_input', 'on must be true or false.')
       if (all === true) s.unattended.all = on
@@ -160,6 +171,25 @@ export const UNATTENDED = 'UNATTENDED MODE IS ON for this session: nobody is rea
   'Do not stop to wait for the user and do not use a question popup: ask in an update with quick replies, then go on. ' +
   'If your suggested answer is easy to undo, go ahead with it and say so in the thread. If it is hard to undo, leave that piece and do other work that does not depend on it. ' +
   'The mode stays on until the user turns it off; a message from the user does not end it.'
+
+const SIGNALS = {
+  resolved: 'They have seen it and need nothing more there.',
+  dismissed: 'They closed it without answering its question: go with your suggestion if it is easy to undo, otherwise leave that piece. Do not ask it again.',
+  reopened: 'It is not finished for them. If the thread does not say why, ask there what is missing.',
+}
+/**
+ * What the agent gets when the user resolves or reopens a thread. A
+ * system-reminder, because it can be joined to the user's next message, and
+ * hooks that read that message (one that wants a whole message, say) leave
+ * reminders out.
+ */
+export function signalMessage(t) {
+  const action = t.signal === 'reopened' ? 'reopened' : 'resolved'
+  const title = t.title.replace(/[<>]/g, '')
+  const text = '<system-reminder>\nSignal: the user ' + action + ' update ' + t.id + ' ("' + title + '"). ' + SIGNALS[t.signal] + ' Do not reply to this signal.\n</system-reminder>'
+  return { id: randomUUID(), role: 'user', content: [{ type: 'text', text }],
+    source: { kind: 'cockpit-update-signal', form: 'notice', summary: ('You ' + action + ' ' + t.id + ' · ' + title).slice(0, 120), update: t.id, title, action } }
+}
 
 /** The per-turn context: the mode, and what the user has and has not seen. */
 export function updatesContext(updates, sessionId) {
@@ -186,6 +216,7 @@ export const UPDATES = 'Updates are threads the user reads on the Board tab, oft
   'Write each for someone who has not seen this chat, earlier updates or your work: say what it is about, what happened and why it matters, in plain words, without names you coined. ' +
   'Start with the result or the question, and keep it under about 120 words; offer the details instead of listing them. Ask one question per thread. One topic is one thread: put new developments and answers in the thread it belongs to. When the user replies in a thread, answer there. Offer quick replies when the answer is a choice, with the one you suggest marked. ' +
   'Assume the user knows only what they replied to or resolved themselves. Anything else, explain again when it matters, and never write as if the user had seen it. Ask a question once. ' +
+  'When the user resolves or reopens a thread, you get a signal that says so, starting with "Signal: the user resolved update". It does not wake you: it comes with your next step or turn. Resolved means they have seen it and need nothing more; resolved without answering your question means go with your suggestion if it is easy to undo, otherwise leave that piece. Act on it, do not reply to it. ' +
   'Resolve a thread when it needs nothing more from the user, with a one-line reason. Do not resolve a result or decision the user has not reacted to only to tidy up. ' +
   'When unattended mode is off, answer in the chat as usual and use updates for threads already open. A subagent does not write updates: it reports to its parent.'
 

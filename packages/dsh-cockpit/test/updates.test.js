@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
-import { boardConversations, groupByBoard, parseReply, replyDefinition } from '../client/src/updates.js'
+import { boardConversations, groupByBoard, parseReply, replyDefinition, signalDefinition } from '../client/src/updates.js'
 import { createUpdatesHandler } from '../lib/route.js'
 import { createStore } from '../lib/store.js'
 import { exec, tempHome } from './helpers.mjs'
@@ -121,4 +121,27 @@ test('a board lists the sessions that have it open or wrote on it, last updated 
   assert.deepEqual(view.boardSessions, { shop: ['c', 'a'] })
   const sessions = { a: { updatedAt: 9 }, c: { updatedAt: 5 }, d: { updatedAt: 7, origin: 'subagent' } }
   assert.deepEqual(boardConversations(['c', 'a', 'd', 'gone'], sessions), ['a', 'c'])
+})
+
+test('resolving signals the owning session once; undoing it before it was sent signals nothing', async () => {
+  const { updates, tool } = await make()
+  await tool(question, exec('a'))
+  await tool({ action: 'post', title: 'Done <b>', text: 'It works.' }, exec('a'))
+  const told = []
+  const handler = createUpdatesHandler(updates, async () => {}, undefined, async (id) => { told.push(id) })
+  await post(handler, { sessionId: 'z', action: 'resolve', id: 'U1' })
+  await post(handler, { sessionId: 'z', action: 'resolve', id: 'U2' })
+  assert.deepEqual(told, ['a', 'a'])
+  assert.equal(updates.hasSignals('a'), true)
+  const [one, two] = await updates.takeSignals('a')
+  assert.match(one.content[0].text, /^<system-reminder>\nSignal: the user resolved update U1 [^]*without answering[^]*<\/system-reminder>$/)
+  assert.match(two.content[0].text, /U2 \("Done b"\)\. They have seen it/)
+  assert.equal(updates.hasSignals('a'), false)
+  const event = { type: 'user/message', surfaceOp: 'append', seq: 1, time: 2, data: one }
+  assert.equal(signalDefinition.match(event).exclusive, true)
+  assert.equal(replyDefinition.match(event), null)
+  assert.deepEqual(signalDefinition.start({}, { event }), { seq: 1, time: 2, id: 'U1', title: question.title, action: 'resolved' })
+  await updates.userResolve('U1', false)
+  await updates.userResolve('U1', true)
+  assert.equal(updates.hasSignals('a'), false)
 })
