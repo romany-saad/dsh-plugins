@@ -241,14 +241,6 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
 export const replyPrompt = (t, value) => 'My reply to update ' + t.id + ' ("' + t.title + '"):\n\n' + value.trim() +
   '\n\n(Before this turn ends, settle it there with board_updates: resolve it if this answers it, or reply if something is missing. Do not answer in this chat.)'
 
-/**
- * What the agent receives when the user presses Resolve on an ask. It wakes the
- * agent, and is a system-reminder for the same reason as signalMessage below.
- */
-export const claimPrompt = (t) => '<system-reminder>\nThe user says update ' + t.id + ' ("' + t.title.replace(/[<>]/g, '') + '") is resolved. ' +
-  'Check this against the work: for example that a merge really happened. Before this turn ends, settle it with board_updates: resolve it with a one-line reason, or reply in it with what is missing. ' +
-  'If it asked a question they did not answer, the choice is yours: go with your suggestion and do not ask it again. Do not answer in this chat.\n</system-reminder>'
-
 export const UNATTENDED = 'UNATTENDED MODE IS ON for this session: nobody is reading this chat. ' +
   'Put everything the user needs to know in an update (board_updates), including answers to messages the user writes in this chat. ' +
   'Write no explanations, summaries or questions as chat text; end the turn with at most one short line naming the updates you wrote, such as "Posted U12." ' +
@@ -262,17 +254,26 @@ const SIGNALS = {
   reopened: 'It is not finished for them. If the thread does not say why, ask there what is missing.',
 }
 /**
- * What the agent gets when the user resolves or reopens a thread. A
+ * What the agent gets when the user confirms news or reopens a thread. A
  * system-reminder, because it can be joined to the user's next message, and
  * hooks that read that message (one that wants a whole message, say) leave
  * reminders out.
  */
 export function signalMessage(t) {
   const action = t.signal === 'reopened' ? 'reopened' : 'resolved'
-  const title = t.title.replace(/[<>]/g, '')
-  const text = '<system-reminder>\nSignal: the user ' + action + ' update ' + t.id + ' ("' + title + '"). ' + SIGNALS[t.signal] + ' Do not reply to this signal.\n</system-reminder>'
-  return { id: randomUUID(), role: 'user', content: [{ type: 'text', text }],
-    source: { kind: 'cockpit-update-signal', form: 'notice', summary: ('You ' + action + ' ' + t.id + ' · ' + title).slice(0, 120), update: t.id, title, action } }
+  return notice(t, action, 'Signal: the user ' + action + ' update ' + named(t) + '. ' + SIGNALS[t.signal] + ' Do not reply to this signal.')
+}
+/** What wakes the agent when the user presses Resolve on an ask: a claim to check. */
+export const claimMessage = (t, id) => notice(t, 'claimed', 'The user says update ' + named(t) + ' is resolved. ' +
+  'Check this against the work: for example that a merge really happened. Before this turn ends, settle it with board_updates: resolve it with a one-line reason, or reply in it with what is missing. ' +
+  'If it asked a question they did not answer, the choice is yours: go with your suggestion and do not ask it again. Do not answer in this chat.', id)
+
+const plain = (title) => title.replace(/[<>]/g, '')
+const named = (t) => t.id + ' ("' + plain(t.title) + '")'
+function notice(t, action, text, id = randomUUID()) {
+  const title = plain(t.title)
+  return { id, role: 'user', content: [{ type: 'text', text: '<system-reminder>\n' + text + '\n</system-reminder>' }],
+    source: { kind: 'cockpit-update-signal', form: 'notice', summary: ('You ' + (action === 'claimed' ? 'marked as resolved' : action) + ' ' + t.id + ' · ' + title).slice(0, 120), update: t.id, title, action } }
 }
 
 /** The per-turn context: the mode, and what the user has and has not seen. */
@@ -319,7 +320,7 @@ export const UPDATES_SPEC = {
     id: { type: 'string', description: 'The thread, such as U12; not for post.' },
     title: { type: 'string', description: 'What the update is about, in one plain line. For a decision, the question itself.' },
     text: { type: 'string', description: 'The message, in plain words for a reader with no context. Short paragraphs; simple Markdown is fine.' },
-    replies: { type: 'array', items: { type: 'string' }, description: 'Up to ' + MAX_REPLIES + ' short answers the user can click.' },
+    replies: { type: 'array', items: { type: 'string' }, description: 'Up to ' + MAX_REPLIES + ' short answers the user can click. Each makes sense without the text above it, as it is kept on the step: "Keep contact and terms", not "Yes, these two".' },
     suggested: { type: 'string', description: 'The one of replies you suggest, word for word.' },
     step: { type: 'string', description: 'With post: the item of the board step that needs the answer.' },
     command: { type: 'string', description: 'A command for the user to run, shown with a Copy button. Never run by the board.' },

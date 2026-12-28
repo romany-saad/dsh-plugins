@@ -11,7 +11,7 @@ import { driftConfigured, linkOptions } from './config.js'
 import { unreachableText } from './relay.js'
 import { BoardError, boardFile, createStore, parseBoard } from './store.js'
 import { boardTree } from './tree.js'
-import { claimPrompt, replyPrompt, waitsForUser } from './updates.js'
+import { claimMessage, replyPrompt, waitsForUser } from './updates.js'
 
 /** The Updates tab: GET reads the threads and the switch; POST is the user's own action. */
 export const UPDATES_ROUTE = '/api/dsh-cockpit/updates'
@@ -139,11 +139,11 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
     return { ...v, handover: true, boardSessions, threads }
   }
   /** The user's turn in a thread goes to its agent; when it cannot, the thread stays theirs and says why. */
-  const hand = async (prior, write, text) => {
+  const hand = async (prior, write, content) => {
     const messageId = randomUUID()
     const thread = await write(messageId)
     try {
-      await deliver(thread, text(thread), messageId)
+      await deliver(thread, content(thread, messageId), messageId)
     } catch (error) {
       const why = unreachableText(error)
       await updates.undeliver(prior, messageId, why)
@@ -159,7 +159,7 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
       else if (a.action === 'resolve' && !updates.get(a.id).fyi) {
         // A second click, from another page, changes nothing.
         const prior = updates.get(a.id)
-        if (waitsForUser(prior)) failed = await hand(prior, (messageId) => updates.userClaim(a.id, messageId), claimPrompt)
+        if (waitsForUser(prior)) failed = await hand(prior, (messageId) => updates.userClaim(a.id, messageId), claimMessage)
       } else if (a.action === 'resolve' || a.action === 'reopen') await signal((await updates.userResolve(a.id, a.action === 'resolve')).sessionId)
       else if (a.action === 'close') await asks.close(a.id, () => updates.userClose(a.id))
       else if (a.action === 'unattended') await updates.setUnattended(a)

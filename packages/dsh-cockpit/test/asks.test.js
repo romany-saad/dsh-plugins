@@ -6,7 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { boardAsks, makeUpdates, readView, threadWaits, withAgent } from '../client/src/updates.js'
 import * as plugin from '../index.js'
 import { createAsks } from '../lib/asks.js'
-import { createRelay } from '../lib/relay.js'
+import { createRelay, unreachableText } from '../lib/relay.js'
 import { createUpdatesHandler } from '../lib/route.js'
 import { createStore } from '../lib/store.js'
 import { createBoardTools } from '../lib/tools.js'
@@ -32,7 +32,7 @@ async function rig(dataDir) {
   const handler = createUpdatesHandler({ updates, asks, deliver, signal: async () => { r.signals += 1 } })
   r.click = async (body) => { const res = await handler(new Request('http://x/', { method: 'POST', body: JSON.stringify({ sessionId: 'a', id: 'U1', ...body }) })); return { status: res.status, body: await res.json() } }
   r.agent = { status: 'running', session: { id: 'a' } }
-  r.takes = (turn) => ctx.emit('agent/inbox/claimed', { agent: r.agent, message: { source: { kind: 'user', rpcId: sent.at(-1).messageId } }, turn })
+  r.takes = (turn) => ctx.emit('agent/inbox/claimed', { agent: r.agent, message: sent.at(-1).message ?? { source: { kind: 'user', rpcId: sent.at(-1).messageId } }, turn })
   r.ends = async (turn) => { ctx.emit('session/event', { id: 'a' }, { type: 'turn/end', data: { turn } }); await settle() }
   r.idles = async () => { r.agent.status = 'idle'; ctx.emit('agent/status', { agent: r.agent, status: 'idle' }); await settle() }
   r.step = async (item = '1') => (await store.read('shop')).tasks.find((t) => t.item === item)
@@ -115,7 +115,7 @@ test('Resolve on an ask is a claim the agent checks: it wakes the agent, and can
   await r.tool({ ...ask, title: 'Merge PR 7?', replies: undefined, suggested: undefined, command: 'gh pr merge 7' }, exec('a'))
   const { body } = await r.click({ action: 'resolve' })
   assert.deepEqual([body.threads[0].state, withAgent(body.threads[0]), r.signals], ['open', true, 0])
-  assert.match(r.sent[0].text, /^<system-reminder>\nThe user says update U1 [^]*Check this against the work[^]*<\/system-reminder>$/, 'a reminder: hooks that want the user\'s whole message leave it out')
+  assert.match(r.sent[0].message.content[0].text, /^<system-reminder>\nThe user says update U1 [^]*Check this against the work[^]*<\/system-reminder>$/, 'a reminder: hooks that want the user\'s whole message leave it out')
   await r.click({ action: 'resolve' })
   assert.equal(r.sent.length, 1, 'a second click changes nothing')
   r.takes(1)
@@ -179,6 +179,7 @@ test('a session that cannot be reached: the thread stays with the user, says why
   const t = r.updates.get('U1')
   assert.deepEqual([t.state, t.resolvedBy, t.unreachable], ['resolved', 'user', undefined])
   assert.equal((await r.step()).status, 'next')
+  assert.match(unreachableText({ code: 'session/not-found', message: 'x' }), /no longer exists/)
   // Back within reach, the note goes with the next answer.
   await r.tool(ask, exec('a'))
   await r.click({ id: 'U2', action: 'resolve' })
@@ -241,7 +242,7 @@ test('the context: decisions on the steps in progress and next, and steps waitin
   await writeFile(file, JSON.stringify(board))
   assert.equal((await call('board_update', { item: '1', set: { nextAction: 'other changes to it are fine' } })).ok, true)
   assert.match(text(), /Board problems[^]*- Waiting on the user, but no open update asks for it: step 1\./)
-  assert.match(text(), /What the user decided \(limits to work within; do not ask again what is decided\):\n- step 2, U5 "Keep old links\?": "No, leave it"\n- step 2, U6 "Colour\?": resolved without an answer, so the choice is yours/)
+  assert.match(text(), /What the user decided \(limits to work within; do not ask again what is decided; board_updates read with the id has the whole thread\):\n- step 2, U5 "Keep old links\?": "No, leave it"\n- step 2, U6 "Colour\?": resolved without an answer, so the choice is yours/)
   await call('board_updates', { action: 'post', title: 'A?', text: 'x', step: '1' })
   assert.doesNotMatch(text(), /no open update/)
   await call('board_update', { item: '2', set: { status: 'done' } })
@@ -274,7 +275,7 @@ test('the list: an ask has Resolve and its command, news has Got it, an answered
   assert.match(card('U1').text, /gh pr merge 7/)
   assert.deepEqual(card('U2').buttons, ['Got it', 'Send'])
   assert.deepEqual(card('U3').buttons, ['Send'])
-  assert.ok(card('U3').all.some((n) => n.type === 'dot' && n.props.state === 'ongoing'))
+  assert.equal(out.filter((n) => n.type === 'dot' && n.props.state === 'ongoing').length, 1, 'one spinner, on the group')
   assert.match(card('U3').text, /You marked this as resolved/)
   assert.deepEqual(card('U4').buttons, ['Close anyway', 'Resolve', 'Send'])
   assert.match(card('U5').text, /stopped without answering/)

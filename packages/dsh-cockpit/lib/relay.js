@@ -10,7 +10,8 @@ export function unreachableText(error) {
 }
 
 /**
- * send({ sessionId, messageId, text }) resolves once the session has the message.
+ * send({ sessionId, messageId, text }) or, for a message that is not the user's own words,
+ * send({ sessionId, messageId, message }) resolves once the session has it.
  * Listens on ctx for agent and session events (dsh-agent's runtime-types.d.ts).
  */
 export function createRelay(ctx, { updates, send, warn = () => {} }) {
@@ -21,9 +22,9 @@ export function createRelay(ctx, { updates, send, warn = () => {} }) {
     for (const id of ids) { sent.delete(id); turnOf.delete(id) }
     updates.giveBack(ids).catch((error) => warn('an unanswered update was not returned: ' + (error?.message ?? error)))
   }
-  // The prompt's request id is the message's rpcId on its source.
+  // A prompt's request id is the rpcId on its source; a message of ours has the id itself.
   ctx.on('agent/inbox/claimed', ({ agent, message, turn }) => {
-    const id = message?.source?.rpcId
+    const id = message?.source?.rpcId ?? message?.id
     if (!agent?.session?.id || !updates.pendingOf(agent.session.id).includes(id)) return
     updates.take(id)
     turnOf.set(id, turn)
@@ -39,8 +40,8 @@ export function createRelay(ctx, { updates, send, warn = () => {} }) {
     if (status !== 'idle' || !agent?.session?.id) return
     queueMicrotask(() => { if (agent.status === 'idle') giveBack(updates.pendingOf(agent.session.id).filter((id) => sent.has(id))) })
   })
-  return async (thread, text, messageId) => {
-    await send({ sessionId: thread.sessionId, messageId, text })
+  return async (thread, content, messageId) => {
+    await send({ sessionId: thread.sessionId, messageId, ...(typeof content === 'string' ? { text: content } : { message: content }) })
     sent.add(messageId)
   }
 }

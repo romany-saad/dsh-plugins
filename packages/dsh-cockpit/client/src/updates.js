@@ -15,12 +15,11 @@ export const UPDATES_CSS = [
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
   '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh span{font-size:12px;font-weight:400;color:var(--dshc-s)}',
   '.dshc-bs{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:-6px;font-size:12px;line-height:16px}.dshc-bs:empty{display:none}',
-  '.dshc-with{display:flex;align-items:center;gap:6px;margin:4px 0 0;font-size:12px;line-height:16px;font-weight:500;color:var(--dshc-s)}',
-  '.dshc-upst{display:inline-flex;align-items:center;gap:6px;height:26px;font-size:12px;color:var(--dshc-s);white-space:nowrap}',
+  '.dshc-with{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:12px;line-height:16px;font-weight:500;color:var(--dshc-s)}',
   '.dshc-upacts{display:flex;gap:6px}',
   '.dshc-upnote{margin:0;padding:0 10px 10px;font-size:12px;line-height:16px;color:var(--dshc-warn)}',
   '.dshc-up .dshc-cmd{margin:0 10px 10px}',
-  '.dshc-upm[data-claim]{padding:0;background:none;color:var(--dshc-s)}.dshc-upm[data-claim] *{font-size:12px;line-height:16px}',
+  '.dshc-upm[data-from=user][data-claim]{padding:0;background:none;color:var(--dshc-s)}.dshc-upm[data-claim] *{font-size:12px;line-height:16px}',
   '.dshc-up:focus{outline:2px solid var(--dshc-info);outline-offset:1px}',
   '.dshc-ups{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px}',
   '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
@@ -67,13 +66,8 @@ export function parseReply(text) {
   const m = /^My reply to update (U\d+) \("([^\n]*)"\):\n\n([^]*)\n\n\((?:Answer in that thread|Before this turn ends)[^\n]*\)$/.exec(text)
   return m ? { id: m[1], title: m[2], text: m[3] } : null
 }
-/** Resolve on an ask, read back from claimPrompt in lib/updates.js. */
-export function parseClaim(text) {
-  const m = /^<system-reminder>\nThe user says update (U\d+) \("([^\n]*?)"\) is resolved\. /.exec(text)
-  return m ? { id: m[1], title: m[2], action: 'resolved' } : null
-}
-const userText = (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user' && event.data.content?.length === 1 && event.data.content[0].type === 'text' ? event.data.content[0].text : '')
-const replyOf = (event) => parseReply(userText(event))
+const replyOf = (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user' && event.data.content?.length === 1 && event.data.content[0].type === 'text'
+  ? parseReply(event.data.content[0].text) : null)
 /** Claims those messages in the chat, as DSH's own question replies are claimed, so they draw as a card. */
 export const REPLY_NODE = 'cockpit-update-reply'
 export const replyDefinition = {
@@ -91,18 +85,13 @@ export const replyDefinition = {
   },
 }
 
-/** A resolved or reopened thread (claimPrompt and signalMessage in lib/updates.js), drawn as one line in the chat. */
+/** A resolved or reopened thread (claimMessage and signalMessage in lib/updates.js), drawn as one line in the chat. */
 export const SIGNAL_NODE = 'cockpit-update-signal'
-const signalOf = (event) => {
-  if (event.type !== 'user/message' || event.surfaceOp !== 'append') return null
-  const source = event.data.source
-  return source?.kind === SIGNAL_NODE ? { id: source.update, title: source.title, action: source.action } : parseClaim(userText(event))
-}
 export const signalDefinition = {
   ...replyDefinition,
   kind: SIGNAL_NODE,
-  match: (event) => (signalOf(event) ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
-  start: (_context, { event }) => ({ seq: event.seq, time: event.time, ...signalOf(event) }),
+  match: (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === SIGNAL_NODE ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
+  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action }),
   buildViewNode: (context) => {
     const node = replyDefinition.buildViewNode(context)
     return node && { ...node, kind: SIGNAL_NODE }
@@ -183,6 +172,8 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
         clearTimeout(f.timer)
         publish({ data: readView(data) })
         f.timer = setTimeout(load, pollMs)
+        // The other lists and the HQ count show it at once too, not at their next poll.
+        for (const other of feeds.values()) if (other !== f && other.subs.size) other.load()
       }
       if (!res.ok) throw new Error(answer.error || 'HTTP ' + res.status)
     }
@@ -248,14 +239,13 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       ref.current.scrollIntoView({ block: 'center' })
       ref.current.focus({ preventScroll: true })
     })
-    const Dot = primitives() && primitives().StateDot
     const button = (action, label, title) => h('button', { type: 'button', className: 'dshc-btn', disabled: busy, title, onClick: () => run({ action }) }, label)
     const cut = !older && t.messages.length > 4 ? t.messages.length - 3 : 0
     return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': withAgent(t) ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
       h('header', { className: 'dshc-uphd' },
         h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
         !open ? button('reopen', 'Reopen')
-          : !mine ? h('span', { className: 'dshc-upst', role: 'status' }, Dot ? h(Dot, { state: 'ongoing', size: 12 }) : null, 'With the agent')
+          : !mine ? null
           : h('span', { className: 'dshc-upacts' }, t.unreachable ? button('close', 'Close anyway', 'Close it for good: no agent will check it') : null,
             t.fyi ? button('resolve', 'Got it') : button('resolve', 'Resolve', 'Tell the agent this is settled: it checks, then closes it')),
         h('span', { className: 'dshc-upmeta' },
@@ -339,11 +329,11 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('span', { className: 'dshc-reply-at' }, at))
   }
 
-  /** "✓ You resolved U5 · title", in the chat where the agent got it. */
+  /** "✓ You marked U5 as resolved · title", in the chat where the agent got it. */
   function SignalLine({ data, openUpdates }) {
     const Icon = primitives() && primitives()[data.action === 'reopened' ? 'IconRefreshOutlineRegular' : 'IconCheckCircleOutlineRegular']
     return h('div', { className: 'dshc-sig', 'data-update-signal': data.id, 'data-action': data.action },
-      h('button', { type: 'button', title: 'Open Updates', onClick: openUpdates }, Icon ? h(Icon, { size: 14 }) : null, h('span', null, 'You ' + data.action + ' ' + data.id + ' · ' + data.title)))
+      h('button', { type: 'button', title: 'Open Updates', onClick: openUpdates }, Icon ? h(Icon, { size: 14 }) : null, h('span', null, 'You ' + (data.action === 'claimed' ? 'marked ' + data.id + ' as resolved' : data.action + ' ' + data.id) + ' · ' + data.title)))
   }
 
   /** One line above the message box while the session is unattended, needs the user or has news for them. */

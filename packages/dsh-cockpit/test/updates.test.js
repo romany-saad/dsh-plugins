@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createAsks } from '../lib/asks.js'
-import { claimPrompt, createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
+import { claimMessage, createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
 import { boardConversations, groupByBoard, parseReply, replyDefinition, signalDefinition } from '../client/src/updates.js'
 import { createUpdatesHandler } from '../lib/route.js'
 import { createStore } from '../lib/store.js'
@@ -88,10 +88,10 @@ test('the chat card reads back exactly what replyPrompt sends, and claims nothin
   assert.equal(replyDefinition.match(event(sent)).exclusive, true)
   assert.equal(replyDefinition.match(event('My reply to update U5 is no')), null)
   assert.equal(replyDefinition.match(event(sent, 'agent-message')), null)
-  const claim = event(claimPrompt(thread))
+  const claim = { ...event(''), data: claimMessage(thread, 'm') }
   assert.equal(replyDefinition.match(claim), null)
   assert.equal(signalDefinition.match(claim).exclusive, true)
-  assert.deepEqual(signalDefinition.start({}, { event: claim }), { seq: 1, time: 2, id: 'U5', title: thread.title, action: 'resolved' })
+  assert.deepEqual(signalDefinition.start({}, { event: claim }), { seq: 1, time: 2, id: 'U5', title: thread.title, action: 'claimed' })
 })
 
 test('a thread keeps the board it was written on; an older one takes its session\'s board; groups keep order, no board last', async () => {

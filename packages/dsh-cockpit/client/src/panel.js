@@ -193,7 +193,7 @@ const CSS = [
   '.dshc-agmk[data-state=ongoing]{width:10px;height:10px;background:none;border:1.5px solid var(--dshc-border);border-top-color:var(--dshc-info)}',
   '.dshc-glegend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px;font-size:11px;line-height:16px;color:var(--dshc-s)}',
   '.dshc-glegend svg{vertical-align:middle;margin-right:4px}',
-  // The sections line up with the header's text and the Needs you cards (12 px in).
+  // The sections line up with the header's text (12 px in).
   '.dshc-groups{padding:8px 12px 12px;display:flex;flex-direction:column;gap:8px}',
   '.dshc-group{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-group-title{margin:0;padding:6px 10px;background:var(--dshc-l1);font-size:12px;font-weight:500;line-height:18px;color:var(--dshc-s);border-bottom:1px solid var(--dshc-border)}',

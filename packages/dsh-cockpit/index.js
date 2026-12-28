@@ -74,9 +74,16 @@ export function apply(ctx, rawConfig) {
   const warn = (message) => ctx.logger?.warn?.('dsh-cockpit: ' + message)
   const deliver = updates && createRelay(ctx, {
     updates, warn,
-    send: async ({ sessionId, messageId, text }) => {
+    send: async ({ sessionId, messageId, text, message }) => {
       if (!sessionController) throw new Error('this DSH has no session controller')
       if (workspaces?.archivedSessionIds?.includes(sessionId)) throw Object.assign(new Error('archived'), { code: 'session/archived' })
+      if (message) {
+        // Not the user's own words, so not a prompt: DSH would show its text as their message until the agent takes it.
+        const found = await sessionController.resolveAgent(sessionId)
+        if (found.error) throw found.error
+        found.agent.steer(message)
+        return
+      }
       await sessionController.prompt({ requestId: messageId, sessionId, mode: 'steer', content: [{ type: 'text', text }] }, new AbortController().signal)
     },
   })
@@ -140,7 +147,7 @@ export function apply(ctx, rawConfig) {
     const found = tasks.filter((t) => t.status === 'now' || t.status === 'next').flatMap((t) => decisionsOn(t).map((d) => ({ item: t.item, ...d })))
     if (!found.length) return []
     const clip = (s) => { const one = String(s).replace(/\s+/g, ' ').trim(); return one.length > DECISION_CHARS ? one.slice(0, DECISION_CHARS) + '… (cut: board_read has all of it)' : one }
-    const out = ['What the user decided (limits to work within; do not ask again what is decided):']
+    const out = ['What the user decided (limits to work within; do not ask again what is decided; board_updates read with the id has the whole thread):']
     for (const d of found.slice(-DECISION_LINES)) out.push('- step ' + d.item + ', ' + d.update + ' "' + d.question + '": ' + (d.answer ? '"' + clip(d.answer) + '"' : 'resolved without an answer, so the choice is yours'))
     if (found.length > DECISION_LINES) out.push('- and ' + (found.length - DECISION_LINES) + ' more: read the board')
     return out
