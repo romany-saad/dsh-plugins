@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
-import { boardAsks, makeUpdates, readView, threadWaits, withAgent } from '../client/src/updates.js'
+import { boardAsks, makeUpdates, parseReply, readView, threadWaits, withAgent } from '../client/src/updates.js'
 import * as plugin from '../index.js'
 import { createAsks } from '../lib/asks.js'
 import { createRelay, unreachableText } from '../lib/relay.js'
@@ -94,7 +94,7 @@ test('a reply hands the thread to the agent, which resolves it: the user\'s word
   assert.equal((await r.step()).decisions[0].answer, 'No, leave it')
 })
 
-test('a follow-up returns the thread to the user; each answer is kept with the question it answered', async () => {
+test('a follow-up returns the thread to the user; an answer is kept with the question it answered', async () => {
   const r = await rig()
   await r.tool(ask, exec('a'))
   await r.click({ action: 'reply', text: 'Redirect' })
@@ -107,7 +107,61 @@ test('a follow-up returns the thread to the user; each answer is kept with the q
   await r.click({ action: 'reply', text: 'A year' })
   r.takes(2)
   assert.equal((await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))).step.status, 'next', 'the default')
-  assert.deepEqual((await r.step()).decisions.map((d) => [d.question, d.answer]), [['Keep old links?', 'Redirect'], ['Redirect for how long?', 'A year']])
+  assert.deepEqual((await r.step()).decisions.map((d) => [d.question, d.answer]), [['Redirect for how long?', 'A year']], 'the last answer, unless the agent picks')
+})
+
+test('the agent picks which of the user\'s messages stay on the step, by number; the text is the thread\'s own', async () => {
+  const settle = async (keep, how = { action: 'resolve', reason: 'ok' }) => {
+    const r = await rig()
+    await r.tool(ask, exec('a'))
+    let turn = 0
+    for (const text of ['Redirect, but only for a year', 'What does this cost?', 'Fine, thanks']) {
+      await r.click({ action: 'reply', text })
+      r.takes(++turn)
+      if (turn < 3) await r.tool({ action: 'reply', id: 'U1', text: 'Noted: ' + turn }, exec('a'))
+    }
+    const out = await r.tool({ id: 'U1', ...how, ...(keep === undefined ? {} : { keep }) }, exec('a'))
+    return { r, out, said: ((await r.step()).decisions ?? []).map((d) => d.answer) }
+  }
+  const last = await settle(undefined)
+  assert.deepEqual(last.said, ['Fine, thanks'])
+  assert.match(last.r.sent[1].text, /This is my message 2 there: resolving keeps it on step 1 as a limit, unless keep names others/)
+  assert.equal(parseReply(last.r.sent[1].text).text, 'What does this cost?', 'the chat card shows only the words')
+  const read = await last.r.tool({ action: 'read', id: 'U1' }, exec('a'))
+  assert.deepEqual(read.threads[0].messages.filter((m) => m.n).map((m) => [m.n, m.text]), [[1, 'Redirect, but only for a year'], [2, 'What does this cost?'], [3, 'Fine, thanks']])
+  assert.ok(!(await readFile(last.r.updates.file, 'utf8')).includes('"n":'), 'numbers are not stored')
+  const first = await settle([1])
+  assert.deepEqual(first.said, ['Redirect, but only for a year'])
+  assert.deepEqual((await settle([3, 1, 3], { action: 'reply', text: 'Done.', resolve: true })).said, ['Redirect, but only for a year', 'Fine, thanks'])
+  assert.deepEqual((await settle([])).said, [])
+  // A removed step put back, and settling again without a pick, keep the choice.
+  const { previous } = await first.r.tools.board_update({ item: '1', remove: true }, exec('a'))
+  await first.r.tools.board_add(previous[0], exec('a'))
+  await first.r.tool({ action: 'resolve', id: 'U1', reason: 'again' }, exec('a'))
+  assert.deepEqual((await first.r.step()).decisions.map((d) => d.answer), ['Redirect, but only for a year'])
+  for (const bad of [[4], [0], ['Redirect'], 1]) {
+    const { r, out } = await settle(bad)
+    assert.equal(out.code, 'invalid_input')
+    assert.match(out.message, /keep: no message .* of the user in U1; theirs are 1 to 3/)
+    assert.deepEqual([r.updates.get('U1').state, (await r.step()).status], ['open', 'waiting'], 'nothing changed')
+  }
+  assert.match((await last.r.tool({ action: 'reply', id: 'U1', text: 'x', keep: [1] }, exec('a'))).message, /keep goes with resolve/)
+  await last.r.tool({ action: 'post', title: 't', text: 'x' }, exec('a'))
+  assert.match((await last.r.tool({ action: 'resolve', id: 'U2', reason: 'x', keep: [] }, exec('a'))).message, /not linked to a step/)
+})
+
+test('a step\'s ask settled before picks existed keeps every answer it kept then', async () => {
+  const r = await rig()
+  await r.tool(ask, exec('a'))
+  for (const text of ['One', 'Two']) await r.click({ action: 'reply', text })
+  r.takes(1)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok', keep: [1, 2] }, exec('a'))
+  const file = JSON.parse(await readFile(r.updates.file, 'utf8'))
+  delete file.threads[0].kept
+  await writeFile(r.updates.file, JSON.stringify(file))
+  const again = await rig(r.dataDir)
+  await again.tool({ action: 'resolve', id: 'U1', reason: 'again' }, exec('a'))
+  assert.deepEqual((await again.step()).decisions.map((d) => d.answer), ['One', 'Two'])
 })
 
 test('Resolve on an ask is a claim the agent checks: it wakes the agent, and can come back with what is missing', async () => {

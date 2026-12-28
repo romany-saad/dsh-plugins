@@ -46,13 +46,14 @@ export function createAsks({ updates, store, onBoardChange = () => {} }) {
 
     /**
      * Close a thread with close(), then settle its step: the user's words stay on it as
-     * decisions (again in full, should the thread have been open before), and it stops
+     * decisions (keep picks which; those of an earlier settling of this thread are replaced), and it stops
      * waiting, unless another ask of it is still open.
      */
-    async close(id, close, { status, by } = {}) {
+    async close(id, close, { status, keep, by } = {}) {
       const before = updates.get(id)
       if (before.step === undefined) {
         if (status !== undefined) throw new BoardError('invalid_input', id + ' is not linked to a step, so it takes no status.')
+        if (keep !== undefined) throw new BoardError('invalid_input', id + ' is not linked to a step, so there is nothing to keep: leave out keep.')
         return { thread: await close() }
       }
       let thread

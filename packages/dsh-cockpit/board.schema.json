@@ -180,7 +180,7 @@
         },
         "decisions": {
           "type": "array",
-          "description": "What the user decided in updates linked to this task: limits to work within. Written by the plugin from the user's own words when the update is resolved.",
+          "description": "What the user decided in updates linked to this task: limits to work within. Written by the plugin when the update is resolved: the user's own words, from the messages the agent picked.",
           "items": {
             "type": "object",
             "required": ["update", "question"],

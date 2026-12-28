@@ -100,7 +100,7 @@ In the chat, your answers show as short cards, where the agent received them.
 
 ### What you decided
 
-When an ask of a step is settled, your own words stay on that step: *You decided: "Show popular products when nothing is found" (U3: What should the search page show when a search finds nothing?)*. Every agent that works on the board gets the decisions of the steps in progress and next, as limits to work within, and is told not to ask again. If you resolved a question without answering it, the step says you left it to the agent.
+When an ask of a step is settled, the answer that later work must respect stays on that step, in your own words: *You decided: "Show popular products when nothing is found" (U3: What should the search page show when a search finds nothing?)*. Every agent that works on the board gets the decisions of the steps in progress and next, as limits to work within, and is told not to ask again. The agent picks which of your messages to keep, and keeps your last one if it picks none, so a side question such as "What does this cost?" or a plain "Done" need not end up there. It can only pick: the text is always yours. If you resolved a question without answering it, the step says you left it to the agent.
 
 ### Unattended
 
