@@ -3,10 +3,10 @@
 // An import-free module (client/build.mjs inlines it); React and the host's
 // components come in through makeUpdates.
 export const UPDATES_CSS = [
-  '.dshc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
+  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
-  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}',
+  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}',
   '.dshc-uptools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 12px 0}',
   '.dshc-page{max-width:760px;margin:0 auto;padding:24px 16px}',
   '.dshc-page h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
@@ -204,14 +204,15 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
         : h('input', { type: 'checkbox', role: 'switch', checked, disabled, 'aria-label': label, onChange: (e) => change(e.target.checked) }))
   }
 
-  /** Tasks | Updates, and this session's Unattended switch. */
-  function TopBar({ tab, setTab, data, sessionId, act }) {
+  /** Tasks | Updates | Inbox, and this session's Unattended switch. items: the open Inbox items, which wait for nobody, so quiet. */
+  function TopBar({ tab, setTab, data, sessionId, act, items }) {
     const n = openThreads(data, sessionId).length
     const all = Boolean(data && data.unattendedAll)
     const pick = (value, label) => h('button', { type: 'button', 'aria-pressed': tab === value, 'data-board-tab': value, onClick: () => setTab(value) }, label)
     return h('div', { className: 'dshc-top' },
       h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board tabs' }, pick('tasks', 'Tasks'),
-        pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null])),
+        pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null]),
+        pick('inbox', ['Inbox', items ? h('span', { key: 'n', className: 'dshc-n dshc-nq', 'data-open-items': items }, items) : null])),
       h(Toggle, { label: 'Unattended', checked: all || Boolean(data && data.unattended), disabled: !data || all,
         title: all ? 'On for all sessions: turn that off in HQ' : 'For when you are not following this chat: the agent\'s news and questions go to Updates. What you ask in the chat is answered in the chat.',
         onChange: (on) => act({ action: 'unattended', on }) }))

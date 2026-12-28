@@ -179,6 +179,14 @@ const decisionsOn = (task) => (Array.isArray(task?.decisions) ? task.decisions :
 /** 'You decided: "No, leave it" (U5: Keep old links?)'; without an answer, the choice was left to the agent. */
 const decisionText = (d, who = 'You') => (text(d.answer) ? who + ' decided: "' + d.answer.trim().replace(/\s+/g, ' ') + '"' : who + ' left it to the agent') + ' (' + d.update + ': ' + d.question + ')'
 
+/**
+ * The Inbox items a step was refined from, with the user's text: derived from the
+ * items' own links, so every item counts, cleared ones too. [{ inbox: 'i3', text }]
+ */
+const wroteOn = (board, item) => (Array.isArray(board?.inbox) ? board.inbox : []).filter((i) => i && typeof i.id === 'string' && text(i.text) && Array.isArray(i.refinedInto) && i.refinedInto.includes(item)).map((i) => ({ inbox: i.id, text: i.text.trim() }))
+/** 'You wrote: "dark mode for the strip" (i3)'. */
+const wroteText = (w, who = 'You') => who + ' wrote: "' + w.text.replace(/\s+/g, ' ') + '" (' + w.inbox + ')'
+
 /** nextAction, why and startWhen, present and each text once, in that order. */
 function notes(task) {
   const out = []
@@ -338,6 +346,7 @@ function boardRows(board, options = {}) {
       branch: text(task.branch),
       worktree: text(task.worktree),
       decisions: decisionsOn(task),
+      wrote: wroteOn(board, task.item),
       reported,
     }
   })
@@ -415,7 +424,7 @@ const DETAIL_KEY = { next: 'Next', why: 'Reason', 'start when': 'Start when' }
  * - blockedBy, ready, needsYou; problems: each flag's text, in place;
  * - reported: the drift tag ("reported: done") and its note;
  * - detail: [{ key, value, mono }] (the other notes, waiting on, model, branch, worktree);
- * - decisions: what the user decided, on an open row; a closed row has them in detail;
+ * - wrote, decisions: the user's words it came from and what they decided, on an open row; a closed row has them in detail;
  * - command: the ready command;
  * - expandable: detail, a command or a drift note to show.
  * @param {ReturnType<typeof boardRows>[number]} row
@@ -436,6 +445,8 @@ function rowCells(row, flags = []) {
   if (row.worktree) detail.push({ key: 'Worktree', value: row.worktree, mono: true })
   if (row.reported?.note) detail.push({ key: 'Reported', value: row.reported.status + ': ' + row.reported.note, mono: false })
   const said = row.decisions.map((d) => decisionText(d))
+  const wrote = row.wrote.map((w) => wroteText(w))
+  if (row.closed && wrote.length) detail.push({ key: 'From inbox', value: wrote.join(' · '), mono: false })
   if (row.closed && said.length) detail.push({ key: 'Decisions', value: said.join(' · '), mono: false })
   const command = row.readyCommand
   return {
@@ -450,6 +461,7 @@ function rowCells(row, flags = []) {
     prUrl: row.prUrl,
     progress: parent ? row.progress : undefined,
     line,
+    wrote: open ? wrote : [],
     decisions: open ? said : [],
     needsYou: row.needsYou,
     blockedBy: row.blockedBy,
@@ -677,7 +689,7 @@ const EMPTY_STATE = {
   line: 'An agent opens a board when it starts work with several steps. The board shows here after that.',
 }
 
-return { parentLoops, placement, treeOrder, duplicateRefs, boardFlags, flagText, problems, waitsOnUser, needsYou, decisionsOn, decisionText, notes, modelText, refUrl, titleText, flowUnits, boardRows, reportedText, progressText, blockedText, STATUS_MARK, shortRef, titleParts, prText, rowCells, SEGMENT_MAX, segmentKind, firstByItem, boardParent, boardGroups, sectionOrder, boardSegments, driftState, driftWords, stripModel, stripText, stripTitle, EMPTY_STATE }
+return { parentLoops, placement, treeOrder, duplicateRefs, boardFlags, flagText, problems, waitsOnUser, needsYou, decisionsOn, decisionText, wroteOn, wroteText, notes, modelText, refUrl, titleText, flowUnits, boardRows, reportedText, progressText, blockedText, STATUS_MARK, shortRef, titleParts, prText, rowCells, SEGMENT_MAX, segmentKind, firstByItem, boardParent, boardGroups, sectionOrder, boardSegments, driftState, driftWords, stripModel, stripText, stripTitle, EMPTY_STATE }
 })(),
 "../../lib/inbox.js": (() => {
 // The Inbox (#51): rough items noted for later, on the board but outside its
@@ -1242,10 +1254,10 @@ return { GRAPH_NODE_MIN, GRAPH_NODE_H, GRAPH_GAP_X, GRAPH_GAP_Y, GRAPH_WRAP_GAP,
 // An import-free module (client/build.mjs inlines it); React and the host's
 // components come in through makeUpdates.
 const UPDATES_CSS = [
-  '.dshc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
+  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
-  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}',
+  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}',
   '.dshc-uptools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 12px 0}',
   '.dshc-page{max-width:760px;margin:0 auto;padding:24px 16px}',
   '.dshc-page h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
@@ -1443,14 +1455,15 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
         : h('input', { type: 'checkbox', role: 'switch', checked, disabled, 'aria-label': label, onChange: (e) => change(e.target.checked) }))
   }
 
-  /** Tasks | Updates, and this session's Unattended switch. */
-  function TopBar({ tab, setTab, data, sessionId, act }) {
+  /** Tasks | Updates | Inbox, and this session's Unattended switch. items: the open Inbox items, which wait for nobody, so quiet. */
+  function TopBar({ tab, setTab, data, sessionId, act, items }) {
     const n = openThreads(data, sessionId).length
     const all = Boolean(data && data.unattendedAll)
     const pick = (value, label) => h('button', { type: 'button', 'aria-pressed': tab === value, 'data-board-tab': value, onClick: () => setTab(value) }, label)
     return h('div', { className: 'dshc-top' },
       h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board tabs' }, pick('tasks', 'Tasks'),
-        pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null])),
+        pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null]),
+        pick('inbox', ['Inbox', items ? h('span', { key: 'n', className: 'dshc-n dshc-nq', 'data-open-items': items }, items) : null])),
       h(Toggle, { label: 'Unattended', checked: all || Boolean(data && data.unattended), disabled: !data || all,
         title: all ? 'On for all sessions: turn that off in HQ' : 'For when you are not following this chat: the agent\'s news and questions go to Updates. What you ask in the chat is answered in the chat.',
         onChange: (on) => act({ action: 'unattended', on }) }))
@@ -1892,7 +1905,7 @@ const CSS = [
   // The Inbox: rough items for later, outside the tree. Its buttons fill the message box; they write nothing.
   // The Inbox is one card, as the step groups are: a tinted header with its title, count and
   // Refine all, the items as rows with dividers, and Add item… as the card's last row.
-  '.dshc-inbox{padding:8px 12px 10px}',
+  '.dshc-inbox{padding:8px 12px 10px;border-bottom:0}',
   '.dshc-ibcard{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-inbox .dshc-sech{justify-content:space-between;margin:0;min-height:30px;padding:4px 6px 4px 10px;background:var(--dshc-l1);border-bottom:1px solid var(--dshc-border)}',
   '.dshc-inbox .dshc-sech:last-child{border-bottom:0}',
@@ -1913,8 +1926,11 @@ const CSS = [
   '.dshc-ibadd input::placeholder{color:var(--dshc-t)}',
   '.dshc-ibnote{margin-top:6px;font-size:12px;line-height:16px;color:var(--dshc-s)}',
   '.dshc-ibnote[data-kind=busy]{color:var(--dshc-err)}',
-  '.dshc-empty .dshc-ibadd{width:100%;max-width:300px;margin-top:8px}',
-  '.dshc-strip .dshc-inb{flex:none;color:var(--dshc-s)}',
+  '.dshc-strip .dshc-inb{flex:none;padding:0;border:0;background:none;font:inherit;color:var(--dshc-s);cursor:pointer}.dshc-strip .dshc-inb:hover{color:var(--dshc-p);text-decoration:underline}',
+  // The line on top of Tasks and Updates: the info accent, as nothing in the Inbox waits for the user.
+  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:8px 12px 0;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
+  '.dshc-inl span:nth-child(2){flex:1 1 auto;min-width:0}.dshc-inl svg{flex:none}',
+  '.dshc-inl:hover{background:color-mix(in srgb,var(--dshc-info) 18%,transparent)}.dshc-inl:focus-visible{outline:2px solid var(--dshc-info);outline-offset:1px}',
   '.dshc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px;gap:6px}',
   '.dshc-empty p{margin:0}.dshc-empty-t{font-weight:500}.dshc-empty-s{font-size:12px;line-height:16px;color:var(--dshc-s);max-width:280px}',
   '.dshc-msg{padding:12px;color:var(--dshc-s);overflow-wrap:anywhere}',
@@ -1979,6 +1995,8 @@ function hostIcon(name, size, fallback, className) {
 const warnIcon = (size = 12) => hostIcon('IconWarningTriangleOutlineRegular', size, () => svg(size, [h('path', { key: 1, d: 'M8 2.5l6 10.5H2z' }), h('path', { key: 2, d: 'M8 6.5v3' }), h('path', { key: 3, d: 'M8 11.6v.1' })]))
 // The check inside the drawn done mark (no host): white on the filled circle, as the host's step draws it.
 const checkIcon = () => svg(10, h('path', { d: 'M3.5 8.5l3 3 6-7' }), { strokeWidth: 2.4, className: 'dshc-check' })
+// The host has no inbox icon; a tray, drawn as the lock below.
+const trayIcon = () => svg(16, [h('path', { key: 1, d: 'M2.5 9.5l2-6h7l2 6v3a1 1 0 01-1 1h-9a1 1 0 01-1-1z' }), h('path', { key: 2, d: 'M2.5 9.5h3.2a2.3 2.3 0 004.6 0h3.2' })], { strokeWidth: 1.2 })
 // The host has no lock icon; this one is drawn on its 16 px grid and stroke.
 const lockIcon = () => svg(12, [h('rect', { key: 1, x: 3.5, y: 7, width: 9, height: 6.5, rx: 1.5 }), h('path', { key: 2, d: 'M5.5 7V5a2.5 2.5 0 015 0v2' })])
 const downIcon = () => hostIcon('IconChevronDownOutlineRegular', 14, () => svg(14, [h('path', { key: 1, d: 'M8 3.5v9' }), h('path', { key: 2, d: 'M4.5 9L8 12.5 11.5 9' })], { strokeWidth: 1.5 }))
@@ -2274,6 +2292,7 @@ function Meta({ c, bar, parent, ask, openUpdate }) {
   if (c.line) lines.push(h('span', { key: 'line', className: 'dshc-wrap', 'data-line': '' }, c.line))
   // The step's open ask, in the Updates list: with the user, or with the agent after an answer.
   if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (withAgent(ask) ? ' dshc-tag-quiet' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, withAgent(ask) ? ask.id + ' is with the agent' : 'asks you: ' + ask.id))
+  c.wrote.forEach((w, i) => lines.push(h('span', { key: 'w' + i, className: 'dshc-wrap', 'data-wrote': '' }, w)))
   c.decisions.forEach((d, i) => lines.push(h('span', { key: 'd' + i, className: 'dshc-wrap dshc-decided', 'data-decision': '' }, d)))
   if (c.blockedBy.length) {
     lines.push(h('span', { key: 'b', className: 'dshc-block' }, lockIcon(),
@@ -2398,9 +2417,9 @@ function TaskRow({ boardKey, parent, row, task, flags, bar, expandedView, onGrap
       isOpen ? h(Detail, { c, title: row.title }) : null))
 }
 
-function Empty({ fill }) {
+function Empty() {
   return h('div', { className: 'dshc-empty', 'data-empty': '' }, h('p', { className: 'dshc-empty-t' }, EMPTY_STATE.title), h('p', { className: 'dshc-empty-s' }, EMPTY_STATE.line),
-    fill ? h(InboxAdd, { fill }) : null)
+  )
 }
 
 // ---- The Inbox: rough items for later (#51) ----
@@ -2480,11 +2499,10 @@ function inboxMeta(item) {
   return parts
 }
 
-/** The Inbox section; nothing when the board has no items to show. */
+/** The Inbox tab's card. board is undefined before the session has one: the first item opens it. */
 function Inbox({ board, fill }) {
   const items = shownInbox(inboxOf(board))
   const [result, setResult] = React.useState(undefined)
-  if (!items.length && !fill) return null
   const open = openInbox(items)
   const act = (text) => setResult(fill(text, { send: true }))
   return h('section', { className: 'dshc-sec dshc-inbox', 'data-inbox': '', 'aria-label': 'Inbox' },
@@ -2506,6 +2524,7 @@ function Inbox({ board, fill }) {
       }))
       : null,
     fill ? h(InboxAdd, { fill, onResult: setResult }) : null),
+    items.length ? null : h('p', { className: 'dshc-ibnote' }, 'Ideas for later go here. Refine one to turn it into steps.'),
     h(FillNote, { result }))
 }
 
@@ -2863,8 +2882,8 @@ function AgentsView({ sessionId, useSessions, useSessionStatus, agents }) {
 }
 
 /** The tab's body for one view answer (pure render; exported for tests). */
-function BoardView({ view, now, fill, agentProps, menu, sessionId, updates, openUpdate }) {
-  if (!view.key) return h(Empty, { fill })
+function BoardView({ view, now, agentProps, menu, sessionId, updates, openUpdate }) {
+  if (!view.key) return h(Empty)
   if (!view.board) return h('p', { className: 'dshc-msg', role: 'alert' }, view.key + ': ' + view.error)
   const [expandedView, setExpandedView] = React.useState(false)
   const [mode, setMode] = usePref('mode', 'list')
@@ -2896,7 +2915,6 @@ function BoardView({ view, now, fill, agentProps, menu, sessionId, updates, open
   return h('div', null,
     h(Header, { board, view, rows, now }),
     h(Problems, { list }),
-    h(Inbox, { board, fill }),
     // List | Graph | Agents; Agents shows even before the board has steps.
     h('div', { className: 'dshc-vbar', 'data-view-bar': '' },
       h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board view' }, rows.length ? [switcher('list', 'List'), switcher('graph', 'Graph')] : switcher('list', 'Steps'), switcher('agents', 'Agents')),
@@ -2918,7 +2936,7 @@ function BoardView({ view, now, fill, agentProps, menu, sessionId, updates, open
         bar: row.depth === 0 && row.progress ? boardSegments(board, rows, row.item) : undefined,
         expandedView, onGraph: toGraph, menu, sessionId, ask: asks.get(row.item), openUpdate,
       }))))))
-      : h('p', { className: 'dshc-msg' }, inboxOf(board).length ? 'No tasks yet: refine Inbox items to add them.' : 'No tasks yet.'))
+      : h('p', { className: 'dshc-msg' }, inboxOf(board).length ? 'No tasks yet: refine items in the Inbox tab to add them.' : 'No tasks yet.'))
 }
 
 // Tab id -> the navigation revision already shown, so a remounted body does not jump back to an old click.
@@ -2979,25 +2997,43 @@ function BoardBody(props) {
   const updates = useUpdates(sessionId)
   const now = useMinute()
   const [tab, setTab] = React.useState('tasks')
-  // The strips open the tab at a step or at the updates (navigation params).
+  const { view } = useView(sessionId)
+  const items = openInbox(inboxOf(view && view.board)).length
+  // The strips open the tab at a step, at the updates or at the inbox (navigation params).
   const info = typeof useTabInfo === 'function' ? useTabInfo()?.tab : undefined
   const nav = info && info.navigation
-  React.useEffect(() => { if (nav && nav.params) setTab(nav.params.view === 'updates' ? 'updates' : 'tasks') }, [nav && nav.revision])
+  React.useEffect(() => { if (nav && nav.params) setTab(['updates', 'inbox'].includes(nav.params.view) ? nav.params.view : 'tasks') }, [nav && nav.revision])
   // Another session's ask on the same board is in HQ, not in this session's list.
   const openUpdate = (t) => { want(t.id); if (t.sessionId === sessionId) setTab('updates'); else if (openUpdates) openUpdates() }
   return h('div', { 'data-dsh-cockpit-board': '' },
-    h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act }),
-    tab === 'updates'
+    h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
+    tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null,
+    tab === 'inbox' ? h(InboxBody, props)
+      : tab === 'updates'
       ? h(UpdatesView, { ...updates, sessionId, now, openPage: openUpdates })
       : h(TasksBody, { ...props, updates: updates.data, openUpdate }))
 }
 
-function TasksBody({ sessionId, useTabInfo, useInput, inputActions, useSessions, useSessionStatus, agents, useContextMenu, updates, openUpdate }) {
+/** What waits in the Inbox, on top of the other two tabs: one button that opens it. */
+function InboxLine({ items, open }) {
+  return h('button', { type: 'button', className: 'dshc-inl', 'data-inbox-line': items, onClick: open }, trayIcon(),
+    h('span', null, 'You have ' + items + (items === 1 ? ' item' : ' items') + ' in your inbox'), chevIcon(false))
+}
+
+/** The Inbox tab. Its buttons go through the message box, as they need no board of their own. */
+function InboxBody({ sessionId, useInput, inputActions }) {
+  const { loading, view, error } = useView(sessionId)
+  const fill = useFill(useInput, inputActions, Boolean(view && view.inboxSend))
+  if (loading) return h('p', { className: 'dshc-msg' }, 'Loading inbox…')
+  if (!view || (view.key && !view.board)) return h('p', { className: 'dshc-msg', role: 'alert' }, 'Inbox unavailable: ' + (error || view.error))
+  return h(Inbox, { board: view.board, fill })
+}
+
+function TasksBody({ sessionId, useTabInfo, useSessions, useSessionStatus, agents, useContextMenu, updates, openUpdate }) {
   // DSH's shared right-click menu (dsh-client-ui-context-menu), when the shell has it.
   const menu = typeof useContextMenu === 'function' ? useContextMenu() : undefined
   useStyle()
   const { loading, view, error } = useView(sessionId)
-  const fill = useFill(useInput, inputActions, Boolean(view && view.inboxSend))
   const now = useMinute()
   const root = React.useRef(null)
   useShowRow(useTabInfo, Boolean(view && view.board), root)
@@ -3005,7 +3041,7 @@ function TasksBody({ sessionId, useTabInfo, useInput, inputActions, useSessions,
   if (loading) return wrap(h('p', { className: 'dshc-msg' }, 'Loading board…'))
   // A failed poll keeps the last view; only with none is the error shown.
   if (!view) return wrap(h('p', { className: 'dshc-msg', role: 'alert' }, 'Board unavailable: ' + error))
-  return wrap(h(BoardView, { view, now, fill, menu, sessionId, updates, openUpdate, agentProps: { sessionId, useSessions, useSessionStatus, agents } }))
+  return wrap(h(BoardView, { view, now, menu, sessionId, updates, openUpdate, agentProps: { sessionId, useSessions, useSessionStatus, agents } }))
 }
 
 // ---- The progress strip above the chat input (conversation.input.dock) ----
@@ -3096,7 +3132,7 @@ function StripView({ m, openBoard }) {
     m.count ? h('span', { key: 'd', className: 'dshc-done' }, m.count, m.more ? h('span', { className: 'dshc-more' }, m.more) : null) : null,
     m.count && m.inbox ? sep('s3') : null,
     // Open Inbox items, next to the count: they are not in it.
-    m.inbox ? h('span', { key: 'i', className: 'dshc-inb' }, m.inbox) : null,
+    m.inbox ? h('button', { key: 'i', type: 'button', className: 'dshc-inb', title: 'Open the inbox', onClick: (e) => { e.stopPropagation(); if (openBoard) openBoard(undefined, 'inbox') } }, m.inbox) : null,
     m.focus ? sep('s2') : null,
     h('span', { key: 'f', className: 'dshc-focus dshc-trunc' }, m.focus || ''),
     go,
@@ -3269,7 +3305,7 @@ function apply(ctx) {
   }, BoardDock))
 }
 
-module.exports = { apply, inject, agentRunsBelow, agentShown, STEP_TARGET, stepTarget, stepCopyActions, AgentsView, agentModel, agentModelText, agentCatalogOf, agentCatalogs, agentTreeCounts, agentBranchesToLoad, agentChatAddress, agentDurationText, agentTokenText, titleInset, graphFocus, GraphView, BoardView, StripView, useFill, Bar, stackRuns, graphLayout, boardRows, boardSegments, dockModel, segmentWidths, segmentRadius, segmentsFit: (w, n) => segmentWidths(w, n) !== undefined, halfFill, fillWidth, stripBarWidth, toolCardModel, cardBody, whenText, clockText, headerMeta, driftLine, showDrift, safeUrl, copyStep, copyText, refUrl, CSS, ID, KIND, TOOLS }
+module.exports = { apply, inject, agentRunsBelow, agentShown, STEP_TARGET, stepTarget, stepCopyActions, AgentsView, agentModel, agentModelText, agentCatalogOf, agentCatalogs, agentTreeCounts, agentBranchesToLoad, agentChatAddress, agentDurationText, agentTokenText, titleInset, graphFocus, GraphView, BoardView, StripView, Inbox, InboxLine, useFill, Bar, stackRuns, graphLayout, boardRows, boardSegments, dockModel, segmentWidths, segmentRadius, segmentsFit: (w, n) => segmentWidths(w, n) !== undefined, halfFill, fillWidth, stripBarWidth, toolCardModel, cardBody, whenText, clockText, headerMeta, driftLine, showDrift, safeUrl, copyStep, copyText, refUrl, CSS, ID, KIND, TOOLS }
 
 return module.exports;
 } });

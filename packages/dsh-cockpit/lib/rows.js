@@ -174,6 +174,14 @@ export const decisionsOn = (task) => (Array.isArray(task?.decisions) ? task.deci
 /** 'You decided: "No, leave it" (U5: Keep old links?)'; without an answer, the choice was left to the agent. */
 export const decisionText = (d, who = 'You') => (text(d.answer) ? who + ' decided: "' + d.answer.trim().replace(/\s+/g, ' ') + '"' : who + ' left it to the agent') + ' (' + d.update + ': ' + d.question + ')'
 
+/**
+ * The Inbox items a step was refined from, with the user's text: derived from the
+ * items' own links, so every item counts, cleared ones too. [{ inbox: 'i3', text }]
+ */
+export const wroteOn = (board, item) => (Array.isArray(board?.inbox) ? board.inbox : []).filter((i) => i && typeof i.id === 'string' && text(i.text) && Array.isArray(i.refinedInto) && i.refinedInto.includes(item)).map((i) => ({ inbox: i.id, text: i.text.trim() }))
+/** 'You wrote: "dark mode for the strip" (i3)'. */
+export const wroteText = (w, who = 'You') => who + ' wrote: "' + w.text.replace(/\s+/g, ' ') + '" (' + w.inbox + ')'
+
 /** nextAction, why and startWhen, present and each text once, in that order. */
 export function notes(task) {
   const out = []
@@ -333,6 +341,7 @@ export function boardRows(board, options = {}) {
       branch: text(task.branch),
       worktree: text(task.worktree),
       decisions: decisionsOn(task),
+      wrote: wroteOn(board, task.item),
       reported,
     }
   })
@@ -410,7 +419,7 @@ const DETAIL_KEY = { next: 'Next', why: 'Reason', 'start when': 'Start when' }
  * - blockedBy, ready, needsYou; problems: each flag's text, in place;
  * - reported: the drift tag ("reported: done") and its note;
  * - detail: [{ key, value, mono }] (the other notes, waiting on, model, branch, worktree);
- * - decisions: what the user decided, on an open row; a closed row has them in detail;
+ * - wrote, decisions: the user's words it came from and what they decided, on an open row; a closed row has them in detail;
  * - command: the ready command;
  * - expandable: detail, a command or a drift note to show.
  * @param {ReturnType<typeof boardRows>[number]} row
@@ -431,6 +440,8 @@ export function rowCells(row, flags = []) {
   if (row.worktree) detail.push({ key: 'Worktree', value: row.worktree, mono: true })
   if (row.reported?.note) detail.push({ key: 'Reported', value: row.reported.status + ': ' + row.reported.note, mono: false })
   const said = row.decisions.map((d) => decisionText(d))
+  const wrote = row.wrote.map((w) => wroteText(w))
+  if (row.closed && wrote.length) detail.push({ key: 'From inbox', value: wrote.join(' · '), mono: false })
   if (row.closed && said.length) detail.push({ key: 'Decisions', value: said.join(' · '), mono: false })
   const command = row.readyCommand
   return {
@@ -445,6 +456,7 @@ export function rowCells(row, flags = []) {
     prUrl: row.prUrl,
     progress: parent ? row.progress : undefined,
     line,
+    wrote: open ? wrote : [],
     decisions: open ? said : [],
     needsYou: row.needsYou,
     blockedBy: row.blockedBy,

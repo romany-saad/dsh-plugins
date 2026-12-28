@@ -726,20 +726,19 @@ const INBOX = [
 const filler = (result = 'filled') => { const calls = []; const fill = (text) => { calls.push(text); return result }; fill.calls = calls; return fill }
 const inboxOfView = (view, fill) => {
   const { exports } = load()
-  return expand(exports.BoardView({ view, now: Date.UTC(2026, 9, 25, 8), fill }))
+  return expand(exports.Inbox({ board: view.board, fill }))
 }
 
 test('the Inbox: items not cleared, with what they became; refined and dropped are told apart', () => {
-  const out = render(withInbox(live, INBOX))
+  const all = inboxOfView(withInbox(live, INBOX))
+  const out = textOf(all[0])
   assert.ok(out.includes('Inbox 1 open'))
   assert.ok(out.includes('Dark mode for the strip'))
   assert.ok(out.includes('refined → 5, 6b · with grill-me'))
   assert.ok(out.includes('dropped') && out.includes('covered by #884'))
   assert.ok(!out.includes('Gone'), 'a cleared item is not shown')
-  assert.ok(out.indexOf('Inbox') < out.indexOf('effort'), 'above the tree')
-  const all = nodes(withInbox(live, INBOX))
   assert.deepEqual(all.filter((n) => n.props['data-inbox-item']).map((n) => [n.props['data-inbox-item'], n.props['data-state']]), [['i1', 'open'], ['i2', 'refined'], ['i3', 'dropped']])
-  assert.ok(!render(live).includes('Inbox'), 'no section without items or a message box')
+  assert.ok(!nodes(withInbox(live, INBOX)).some((n) => 'data-inbox' in n.props || 'data-inbox-add' in n.props), 'not on Tasks')
 })
 
 test('the Inbox buttons fill the message box and write nothing: Refine, Refine all, Clear, Add', () => {
@@ -755,16 +754,50 @@ test('the Inbox buttons fill the message box and write nothing: Refine, Refine a
   assert.equal(all.filter((n) => n.type === 'button' && textOf(n) === 'Clear').length, 2, 'one per refined or dropped item')
   assert.ok(!inboxOfView(withInbox(live, INBOX), fill).some((n) => n.type === 'button' && textOf(n) === 'Refine all'), 'Refine all only with two open items')
   // Without a message box (no inputActions), no buttons at all.
-  assert.ok(!nodes(two).some((n) => n.type === 'button' && /^(Refine|Clear|Add)/.test(textOf(n))))
+  assert.ok(!inboxOfView(two).some((n) => n.type === 'button' && /^(Refine|Clear|Add)/.test(textOf(n))))
 })
 
 test('Add item: the empty board and a board with no items offer it; Enter fills "Add to the inbox: …"', () => {
   const fill = filler()
   const empty = inboxOfView({ key: null, boards: [] }, fill)
   assert.ok(empty.some((n) => n.props['data-inbox-add'] !== undefined), 'with no board too: the first item opens one')
+  assert.match(textOf(empty[0]), /Ideas for later go here/)
+  assert.ok(!nodes({ key: null, boards: [] }).some((n) => 'data-inbox-add' in n.props), 'one place to add: not on the empty Tasks tab')
   const form = inboxOfView(live, fill).find((n) => n.props['data-inbox-add'] !== undefined)
   assert.ok(form, 'a board without items still offers Add item')
   assert.equal(form.children.find((c) => c.type === 'input').props.placeholder, 'Add item…')
+})
+
+test('the line on top of Tasks and Updates: one button, in the info accent, that says how many items are open', () => {
+  const { exports } = load()
+  let opened = 0
+  const line = (items) => expand(exports.InboxLine({ items, open: () => { opened += 1 } }))
+  assert.equal(textOf(line(1)[0]), 'You have 1 item in your inbox')
+  const [button] = line(3)
+  assert.deepEqual([button.type, textOf(button)], ['button', 'You have 3 items in your inbox'])
+  button.props.onClick()
+  assert.equal(opened, 1)
+  assert.match(exports.CSS, /\.dshc-inl\{[^}]*background:color-mix\(in srgb,var\(--dshc-info\)/)
+  assert.match(exports.CSS, /\.dshc-inl:focus-visible\{outline/)
+})
+
+test('a step shows the user\'s words from the Inbox items it came from, cleared ones too: on an open row, in the details of a closed one', () => {
+  const inbox = [...INBOX, { id: 'i6', text: 'Read the\n  logs', state: 'refined', refinedInto: ['2', '5'], clearedAt: 'x' }]
+  const view = withInbox(live, inbox)
+  const said = (item, options) => textOf(within(nodes(view, options), item)[0])
+  assert.ok(said('5').includes('You wrote: "Export the board as Markdown" (i2)'))
+  assert.ok(said('5').includes('You wrote: "Read the logs" (i6)'))
+  assert.ok(said('6b').includes('(i2)') && !said('6b').includes('(i6)'))
+  assert.ok(!said('2').includes('You wrote') && said('2', { open: true }).includes('You wrote: "Read the logs" (i6)'))
+  assert.ok(!said('1').includes('You wrote'))
+})
+
+test('the strip\'s inbox count opens the Inbox tab, and nothing else', () => {
+  const opened = []
+  const { tree } = strip(withInbox(live, INBOX), (...args) => opened.push(args))
+  let stopped = false
+  expand(tree).find((n) => cls(n) === 'dshc-inb').props.onClick({ stopPropagation: () => { stopped = true } })
+  assert.deepEqual([opened, stopped], [[[undefined, 'inbox']], true])
 })
 
 test('useFill: fills an empty message box; a draft or a busy box is left as it is', () => {
@@ -1233,7 +1266,7 @@ test('the Inbox is one card: a tinted header, the items as rows, and Add item…
     inbox: [{ id: 'i1', text: 'an idea', state: 'open' }, { id: 'i2', text: 'refined one', state: 'refined', refinedInto: ['1'] }] } }
   const { exports } = load()
   const fill = () => 'filled'
-  const all = expandAll(exports.BoardView({ view, now: 0, fill }))
+  const all = expandAll(exports.Inbox({ board: view.board, fill }))
   const sec = all.find((n) => 'data-inbox' in n.props)
   const card = sec.children.flat().find((n) => n && cls(n) === 'dshc-ibcard')
   assert.ok(card, 'the section holds one card')
@@ -1243,7 +1276,6 @@ test('the Inbox is one card: a tinted header, the items as rows, and Add item…
   assert.match(css, /\.dshc-ibcard\{border:\.5px solid var\(--dsw-alias-border-l3,var\(--dshc-border\)\);border-radius:var\(--dsw-radius-md,8px\);overflow:hidden\}/, 'drawn like a step group')
   assert.match(css, /\.dshc-inbox \.dshc-sech\{[^}]*background:var\(--dshc-l1\);border-bottom:1px solid var\(--dshc-border\)\}/, 'its header tinted like a group title')
   assert.match(css, /\.dshc-ibcard>\.dshc-ibadd\{margin:0;[^}]*border-top:1px solid var\(--dshc-border\)\}/, 'Add item… is the card\'s last row')
-  assert.match(css, /\.dshc-empty \.dshc-ibadd\{/, 'the empty tab keeps its own Add item…')
 })
 
 // ---- The Agents view: the session's subagents and theirs, as DSH's header dropdown lists them ----

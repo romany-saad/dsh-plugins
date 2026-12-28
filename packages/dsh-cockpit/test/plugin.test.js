@@ -40,6 +40,7 @@ test('the cockpit-refine skill is registered for the model and the user, and goe
   assert.ok(skill.description.length <= 500, 'fits the catalog')
   assert.match(skill.content, /load it with the `skill` tool/)
   assert.match(skill.content, /refines: \["i3"\]/)
+  assert.match(skill.content, /In unattended mode, or when they have left, ask with `board_updates`, one question per thread/)
   assert.match(skill.content, /The profile names no default/)
   assert.doesNotMatch(skill.content, /\{\{/)
   await fork.dispose()
@@ -87,6 +88,7 @@ test('board guidance is registered and disposed with the tools: plan multi-step 
   assert.match(text, /If you are a subagent .* do not open a board: report progress and results to the parent/)
   // #51: notes for later go to the Inbox, not into the work.
   assert.match(text, /add it to the board's Inbox with board_inbox, as the user said it, and go on with the current work: do not start, plan or refine it/)
+  assert.match(text, /A question about an item goes in the chat while the user is there, else in an update without a step/)
   assert.match(text, /A subagent does not add Inbox items/)
   assert.doesNotMatch(text, /Do not create or open a board/, 'nothing tells the agent not to open a board')
   assert.doesNotMatch(text, /\bhub\b/, 'not only for hub sessions')

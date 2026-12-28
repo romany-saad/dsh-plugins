@@ -292,15 +292,16 @@ test('the context: decisions on the steps in progress and next, and steps waitin
   const file = process.env.DSH_HOME + '/data/dsh-cockpit/boards/k.json'
   const board = JSON.parse(await readFile(file, 'utf8'))
   Object.assign(board.tasks[0], { status: 'waiting', waitingOn: 'Owner' })
+  board.inbox = [{ id: 'i3', text: 'Keep it\nsimple', state: 'refined', refinedInto: ['1', '2'] }]
   board.tasks[1].decisions = [{ update: 'U5', question: 'Keep old links?', answer: 'No,\nleave it' }, { update: 'U6', question: 'Colour?' }]
   await writeFile(file, JSON.stringify(board))
   assert.equal((await call('board_update', { item: '1', set: { nextAction: 'other changes to it are fine' } })).ok, true)
   assert.match(text(), /Board problems[^]*- Waiting on the user, but no open update asks for it: step 1\./)
-  assert.match(text(), /What the user decided \(limits to work within; do not ask again what is decided; board_updates read with the id has the whole thread\):\n- step 2, U5 "Keep old links\?": "No, leave it"\n- step 2, U6 "Colour\?": resolved without an answer, so the choice is yours/)
+  assert.match(text(), /The user's own words that steps came from \(Inbox items\):\n- step 2, i3: "Keep it simple"\nWhat the user decided \(limits to work within; do not ask again what is decided; board_updates read with the id has the whole thread\):\n- step 2, U5 "Keep old links\?": "No, leave it"\n- step 2, U6 "Colour\?": resolved without an answer, so the choice is yours/)
   await call('board_updates', { action: 'post', title: 'A?', text: 'x', step: '1' })
   assert.doesNotMatch(text(), /no open update/)
   await call('board_update', { item: '2', set: { status: 'done' } })
-  assert.doesNotMatch(text(), /What the user decided/)
+  assert.doesNotMatch(text(), /What the user decided|own words/)
   await fork.dispose()
 })
 
@@ -335,6 +336,14 @@ test('the list: an ask has Resolve and its command, news has Got it, an answered
   assert.match(card('U5').text, /stopped without answering/)
   assert.equal(out.find((n) => 'data-with-agent-group' in n.props).props['data-with-agent-group'], 1)
   assert.ok(text.indexOf('TU3') > text.indexOf('With the agent 1'))
+})
+
+test('the tabs: Updates counts in orange, Inbox its open items in grey', () => {
+  const { out, text } = draw({ handover: true, threads: [t('U1')] }, 'TopBar', { tab: 'tasks', setTab: () => {}, items: 2 })
+  assert.match(text, /^TasksUpdates1Inbox2/)
+  const count = (key) => out.find((n) => key in n.props).props.className
+  assert.deepEqual([count('data-open-updates'), count('data-open-items')], ['dshc-n', 'dshc-n dshc-nq'])
+  assert.doesNotMatch(draw({ threads: [] }, 'TopBar', { tab: 'tasks', items: 0 }).text, /\d/)
 })
 
 test('the strip names what needs the user from open asks only; an older host\'s answer still draws', () => {
