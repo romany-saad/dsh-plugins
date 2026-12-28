@@ -1393,7 +1393,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
       h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board tabs' }, pick('tasks', 'Tasks'),
         pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null])),
       h(Toggle, { label: 'Unattended', checked: all || Boolean(data && data.unattended), disabled: !data || all,
-        title: all ? 'On for all sessions: turn that off on the Updates page' : 'Nobody is reading this chat: the agent writes to Updates instead',
+        title: all ? 'On for all sessions: turn that off in HQ' : 'Nobody is reading this chat: the agent writes to Updates instead',
         onChange: (on) => act({ action: 'unattended', on }) }))
   }
 
@@ -1443,7 +1443,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
     const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
       openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
     return h('div', { 'data-updates': '' },
-      openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions ›')) : null,
+      openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions in HQ ›')) : null,
       error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
       h('div', { className: 'dshc-ups' },
         open.length ? open.map(card) : h('p', { className: 'dshc-agnote' }, 'No open updates.'),
@@ -1451,14 +1451,14 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
         showDone ? done.map(card) : null))
   }
 
-  /** The page behind the sidebar's Updates entry: the switch for all sessions, and every session's threads. */
+  /** The page behind the sidebar's HQ entry: the switch for all sessions, and every session's threads. */
   function UpdatesPage({ now, titles, openSession }) {
     const { data, error, act } = useUpdates('')
     return h('div', { className: 'dshc-page', 'data-updates-page': '' },
-      h('h1', null, 'Updates'),
+      h('h1', null, 'HQ'),
       data ? h('section', { className: 'dshc-global', 'aria-label': 'Unattended' },
         h('div', null, h('strong', null, 'All sessions unattended'),
-          h('span', null, data.unattendedAll ? 'On: every session writes to Updates instead of its chat.' : 'Off: each session follows the switch on its own Board tab.')),
+          h('span', null, data.unattendedAll ? 'On: every session writes its updates here instead of in its chat.' : 'Off: each session follows the switch on its own Board tab.')),
         h(Toggle, { bare: true, label: 'All sessions unattended', checked: data.unattendedAll, onChange: (on) => act({ action: 'unattended', all: true, on }) })) : null,
       h(UpdatesView, { data, error, act, now, titles, openSession }))
   }
@@ -2890,7 +2890,7 @@ function useTitles(useSessions) {
   return React.useMemo(() => Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s && s.title])), [summaries])
 }
 
-/** The left sidebar's Updates page and its icon. */
+/** HQ, the left sidebar's page of every session's updates, and its icon. */
 const UPDATES_PANEL = 'cockpit-updates'
 function UpdatesMain({ useSessions, openSession }) {
   useStyle()
@@ -2902,7 +2902,14 @@ function UpdateReplyNode({ node, openUpdates }) {
   useStyle()
   return h(ReplyCard, { data: node.data, openUpdates })
 }
-const UpdatesIcon = ({ size = 16 }) => hostIcon('IconMailUnreadOutlineRegular', size, () => svg(size, [h('rect', { key: 1, x: 2, y: 3.5, width: 12, height: 9, rx: 1.5 }), h('path', { key: 2, d: 'M2.5 5l5.5 4 5.5-4' })]))
+// A headquarters: a building under a flag, on the host's 16 px grid and stroke (it has no building icon).
+const HqIcon = ({ size = 16 }) => svg(size, [
+  h('path', { key: 'flag', d: 'M8 6V1.6h3.4v2.2H8' }),
+  h('path', { key: 'walls', d: 'M3.4 14V7a1 1 0 011-1h7.2a1 1 0 011 1v7' }),
+  h('path', { key: 'ground', d: 'M1.8 14h12.4' }),
+  h('path', { key: 'door', d: 'M6.7 14v-2.4h2.6V14' }),
+  h('path', { key: 'windows', d: 'M6 8.8h.9M9.1 8.8h.9' }),
+], { strokeWidth: 1.15 })
 
 /** The tab: Tasks (the board) and Updates (the threads), under one bar with the Unattended switch. */
 function BoardBody(props) {
@@ -3189,9 +3196,9 @@ function apply(ctx) {
     key: ID,
     inject: (sessionId) => ({ sessionId, agents, openUpdates: () => ctx.get('layout')?.selectPanel(UPDATES_PANEL) }),
   }, BoardBody))
-  // The Updates page: a left sidebar entry with its count, and the page it opens.
+  // HQ: a left sidebar entry with its count, and the page it opens.
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: UPDATES_PANEL, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id) }) }, UpdatesMain))
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: UPDATES_PANEL, order: 15, label: () => 'Updates' }, UpdatesIcon))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: UPDATES_PANEL, order: 15, label: () => 'HQ' }, HqIcon))
   ctx.slots.inject('sidebar.panellist.trailing', () => ctx.slots.register({ name: 'sidebar.panellist.trailing', id: UPDATES_PANEL }, UpdatesBadge))
   // One card per board tool, keyed by its wire name.
   for (const key of TOOLS) {

@@ -150,7 +150,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board tabs' }, pick('tasks', 'Tasks'),
         pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null])),
       h(Toggle, { label: 'Unattended', checked: all || Boolean(data && data.unattended), disabled: !data || all,
-        title: all ? 'On for all sessions: turn that off on the Updates page' : 'Nobody is reading this chat: the agent writes to Updates instead',
+        title: all ? 'On for all sessions: turn that off in HQ' : 'Nobody is reading this chat: the agent writes to Updates instead',
         onChange: (on) => act({ action: 'unattended', on }) }))
   }
 
@@ -200,7 +200,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
       openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
     return h('div', { 'data-updates': '' },
-      openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions ›')) : null,
+      openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions in HQ ›')) : null,
       error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
       h('div', { className: 'dshc-ups' },
         open.length ? open.map(card) : h('p', { className: 'dshc-agnote' }, 'No open updates.'),
@@ -208,14 +208,14 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
         showDone ? done.map(card) : null))
   }
 
-  /** The page behind the sidebar's Updates entry: the switch for all sessions, and every session's threads. */
+  /** The page behind the sidebar's HQ entry: the switch for all sessions, and every session's threads. */
   function UpdatesPage({ now, titles, openSession }) {
     const { data, error, act } = useUpdates('')
     return h('div', { className: 'dshc-page', 'data-updates-page': '' },
-      h('h1', null, 'Updates'),
+      h('h1', null, 'HQ'),
       data ? h('section', { className: 'dshc-global', 'aria-label': 'Unattended' },
         h('div', null, h('strong', null, 'All sessions unattended'),
-          h('span', null, data.unattendedAll ? 'On: every session writes to Updates instead of its chat.' : 'Off: each session follows the switch on its own Board tab.')),
+          h('span', null, data.unattendedAll ? 'On: every session writes its updates here instead of in its chat.' : 'Off: each session follows the switch on its own Board tab.')),
         h(Toggle, { bare: true, label: 'All sessions unattended', checked: data.unattendedAll, onChange: (on) => act({ action: 'unattended', all: true, on }) })) : null,
       h(UpdatesView, { data, error, act, now, titles, openSession }))
   }
