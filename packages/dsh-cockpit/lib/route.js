@@ -122,9 +122,16 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
  */
-export function createUpdatesHandler(updates, deliver) {
+export function createUpdatesHandler(updates, deliver, boardOf = async () => undefined) {
+  // A thread written before its session opened a board takes the one it has now.
+  const view = async (sessionId) => {
+    const v = updates.view(sessionId)
+    const now = new Map()
+    for (const t of v.threads) if (!t.board && !now.has(t.sessionId)) now.set(t.sessionId, await boardOf(t.sessionId))
+    return { ...v, byBoard: true, threads: v.threads.map((t) => ({ ...t, board: t.board ?? now.get(t.sessionId) })) }
+  }
   return async (request) => {
-    if (request.method !== 'POST') return json(updates.view(param(request, 'sessionId')))
+    if (request.method !== 'POST') return json(await view(param(request, 'sessionId')))
     try {
       const a = await request.json()
       if (a.action === 'reply') {
@@ -139,7 +146,7 @@ export function createUpdatesHandler(updates, deliver) {
       } else if (a.action === 'resolve' || a.action === 'reopen') await updates.userResolve(a.id, a.action === 'resolve')
       else if (a.action === 'unattended') await updates.setUnattended(a)
       else return json({ error: 'unknown action' }, 400)
-      return json(updates.view(a.sessionId))
+      return json(await view(a.sessionId))
     } catch (error) {
       if (error instanceof BoardError || error instanceof SyntaxError) return json({ error: error.message }, 400)
       throw error
@@ -149,7 +156,7 @@ export function createUpdatesHandler(updates, deliver) {
 
 export function registerRoutes(ctx, { dataDir, config, updates, deliver }) {
   if (updates) {
-    const handle = createUpdatesHandler(updates, deliver)
+    const handle = createUpdatesHandler(updates, deliver, createStore({ dataDir }).readBinding)
     ctx.connection.fetch.register({
       path: UPDATES_ROUTE,
       methods: ['GET', 'POST'],

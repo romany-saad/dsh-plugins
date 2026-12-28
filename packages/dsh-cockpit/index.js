@@ -153,7 +153,7 @@ export function apply(ctx, rawConfig) {
     onBoardChange: updateSessionBoard,
   })
   ctx.inject(['tools'], (toolsCtx) => {
-    for (const definition of createDefinitions({ ...bodies, board_updates: createUpdatesTool(updates) })) toolsCtx.tools.register(definition)
+    for (const definition of createDefinitions({ ...bodies, board_updates: createUpdatesTool(updates, store.readBinding) })) toolsCtx.tools.register(definition)
   })
   ctx.inject(['tools', 'systemPrompt'], (promptCtx) => {
     promptCtx.systemPrompt.section({

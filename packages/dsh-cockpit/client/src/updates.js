@@ -12,6 +12,8 @@ export const UPDATES_CSS = [
   '.dshc-page h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
   '.dshc-global{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 12px 8px;padding:12px;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px)}',
   '.dshc-global strong{display:block;font-weight:500}.dshc-global span{color:var(--dshc-s);font-size:12px;line-height:16px}',
+  '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
+  '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh span{font-size:12px;font-weight:400;color:var(--dshc-s)}',
   '.dshc-ups{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px}',
   '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
@@ -78,6 +80,15 @@ export const openThreads = (data, sessionId) => (data && data.threads ? data.thr
 export function orderThreads(threads, sessionId) {
   const rank = (t) => (t.sessionId === sessionId ? 0 : 2) + (threadWaits(t) ? 0 : 1)
   return [...threads].sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt))
+}
+
+/** Threads by the board they come from, in the given order; the ones without a board last. */
+export function groupByBoard(threads) {
+  const groups = new Map()
+  for (const t of threads) groups.set(t.board, [...(groups.get(t.board) || []), t])
+  const loose = groups.get(undefined)
+  groups.delete(undefined)
+  return [...[...groups].map(([board, list]) => ({ board, threads: list })), ...(loose ? [{ board: undefined, threads: loose }] : [])]
 }
 
 export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
@@ -199,13 +210,18 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const done = mine.filter((t) => t.state !== 'open')
     const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
       openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
+    // HQ groups by board; one session's list needs none.
+    const cards = (list) => (sessionId === undefined && data.byBoard
+      ? groupByBoard(list).map((g) => h('section', { key: 'b:' + (g.board ?? ''), className: 'dshc-bgroup', 'data-board': g.board ?? '', 'aria-label': g.board ?? 'No board' },
+        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', h('span', null, g.threads.length)), g.threads.map(card)))
+      : list.map(card))
     return h('div', { 'data-updates': '' },
       openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions in HQ ›')) : null,
       error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
       h('div', { className: 'dshc-ups' },
-        open.length ? open.map(card) : h('p', { className: 'dshc-agnote' }, 'No open updates.'),
+        open.length ? cards(open) : h('p', { className: 'dshc-agnote' }, 'No open updates.'),
         done.length ? h('button', { type: 'button', className: 'dshc-done-h', 'aria-expanded': showDone, onClick: () => setShowDone(!showDone) }, chevIcon(showDone), 'Resolved ' + done.length) : null,
-        showDone ? done.map(card) : null))
+        showDone ? cards(done) : null))
   }
 
   /** The page behind the sidebar's HQ entry: the switch for all sessions, and every session's threads. */

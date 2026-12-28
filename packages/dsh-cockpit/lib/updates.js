@@ -91,7 +91,7 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     post: (sessionId, a) => change((s) => {
       const at = now()
       const t = { id: 'U' + (s.seq + 1), sessionId, title: text(a.title, 'title'), state: 'open', createdAt: at, updatedAt: at,
-        messages: [{ from: 'agent', text: text(a.text, 'text'), at }], ...quickReplies(a.replies, a.suggested) }
+        messages: [{ from: 'agent', text: text(a.text, 'text'), at }], ...(a.board ? { board: a.board } : {}), ...quickReplies(a.replies, a.suggested) }
       s.seq += 1
       s.threads.push(t)
       return t
@@ -208,15 +208,15 @@ export const UPDATES_SPEC = {
   },
 }
 
-/** The board_updates tool body. */
-export function createUpdatesTool(updates) {
+/** The board_updates tool body. boardOf(sessionId) is the key of the board the session has open, kept on a new thread. */
+export function createUpdatesTool(updates, boardOf = async () => undefined) {
   return async (args = {}, exec = {}) => {
     try {
       const session = exec?.agent?.session
       if (!session?.id) throw new BoardError('invalid_input', 'Updates need a session.')
       if (session.header?.origin === 'subagent') throw new BoardError('invalid_input', 'A subagent does not write updates: report to the agent that gave you the task.')
       const sid = session.id
-      if (args.action === 'post') return { ok: true, thread: await updates.post(sid, args) }
+      if (args.action === 'post') return { ok: true, thread: await updates.post(sid, { ...args, board: await boardOf(sid) }) }
       if (args.action === 'reply') return { ok: true, thread: await updates.agentReply(sid, args) }
       if (args.action === 'resolve') return { ok: true, thread: await updates.agentResolve(sid, args) }
       if (args.action === 'read') return { ok: true, threads: args.id === undefined ? updates.ofSession(sid) : [updates.get(args.id)] }

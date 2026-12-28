@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
-import { parseReply, replyDefinition } from '../client/src/updates.js'
+import { groupByBoard, parseReply, replyDefinition } from '../client/src/updates.js'
 import { createUpdatesHandler } from '../lib/route.js'
 import { exec, tempHome } from './helpers.mjs'
 
@@ -87,4 +87,20 @@ test('the chat card reads back exactly what replyPrompt sends, and claims nothin
   assert.equal(replyDefinition.match(event(sent)).exclusive, true)
   assert.equal(replyDefinition.match(event('My reply to update U5 is no')), null)
   assert.equal(replyDefinition.match(event(sent, 'agent-message')), null)
+})
+
+test('a thread keeps the board it was written on; an older one takes its session\'s board; groups keep order, no board last', async () => {
+  const { updates } = await make()
+  const boards = { a: 'shop', b: undefined }
+  const boardOf = async (id) => boards[id]
+  const tool = createUpdatesTool(updates, boardOf)
+  await tool(question, exec('b'))
+  await tool(question, exec('a'))
+  boards.a = 'other'
+  const get = createUpdatesHandler(updates, async () => {}, boardOf)
+  const read = async () => (await (await get(new Request('http://x/api/dsh-cockpit/updates'))).json()).threads
+  assert.deepEqual((await read()).map((t) => [t.id, t.board]), [['U2', 'shop'], ['U1', undefined]])
+  boards.b = 'late'
+  assert.equal((await read())[1].board, 'late')
+  assert.deepEqual(groupByBoard([{ id: 1 }, { id: 2, board: 'x' }, { id: 3, board: 'y' }, { id: 4, board: 'x' }]).map((g) => [g.board, g.threads.map((t) => t.id)]), [['x', [2, 4]], ['y', [3]], [undefined, [1]]])
 })
