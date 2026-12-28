@@ -42,7 +42,7 @@ function updatesTitle(args, thread) {
   const id = thread?.id ?? args.id
   const head = 'update' + (id ? ' ' + id : 's') + ': ' + String(args.action ?? '')
   const title = thread?.title ?? args.title
-  return head + (title ? ' ' + quote(title) : '') + (args.action === 'reply' && args.resolve === true ? ' · resolved' : '')
+  return head + (title ? ' ' + quote(title) : '') + (args.action === 'post' && args.step !== undefined ? ' · for step ' + args.step : '') + (args.action === 'reply' && args.resolve === true ? ' · resolved' : '')
 }
 
 function updateTitle(args) {

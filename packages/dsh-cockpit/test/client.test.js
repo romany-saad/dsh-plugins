@@ -157,17 +157,35 @@ test('header: key and parent left, revision and time right; the drift line only 
   assert.equal(exports.headerMeta({ key: 'k' }, at.getTime()), '', 'a fallback file without revision or updatedAt')
 })
 
-test('Needs you: only waitingOn user, with the ask as written, Open PR and the command', () => {
+test('a step waiting on the user: its next action in place, the orange mark, and a link to its open ask; no section of its own', () => {
   const out = render(live)
-  const at = out.indexOf('Needs you')
-  assert.ok(at >= 0 && at < out.indexOf('Log reader'), out)
-  for (const s of ['#884 Profile and guard', 'You: once CI is green, merge PR #892 by hand.', 'Open PR #892', 'gh pr merge 892 --squash', 'Copy']) assert.ok(out.slice(at).includes(s), s)
-  assert.equal(out.split('You: once CI is green').length, 2, 'the ask shows once, in the card')
-  assert.ok(out.includes('Needs you · see top'))
-  const none = { ...live, board: { ...live.board, tasks: live.board.tasks.map((t) => ({ ...t, waitingOn: t.item === '1' ? undefined : t.waitingOn })) } }
-  assert.ok(!render(none).includes('Needs you'), 'no guess from nextAction')
-  const open = nodes(live).find((n) => cls(n) === 'dshc-open')
-  assert.equal(open.props.href, 'https://github.com/Romany-Saad/resturants-app/pull/892')
+  assert.ok(out.includes('You: once CI is green, merge PR #892 by hand.'))
+  assert.ok(!out.includes('asks you') && !nodes(live).some((n) => 'data-needs-you' in n.props), 'no ask, no link, and no Needs you section')
+  const ask = { id: 'U5', step: '1', board: 'sim-883', sessionId: 's', title: 'Merge PR #892?', state: 'open', messages: [{ from: 'agent', text: 'x' }] }
+  const opened = []
+  const draw = (t) => { const { exports } = load(); return expand(exports.BoardView({ view: live, now: 0, updates: { threads: [t] }, openUpdate: (x) => opened.push(x.id) })) }
+  const link = (all) => within(all, '1').find((n) => 'data-ask' in n.props)
+  const mark = (all) => within(all, '1').find((n) => cls(n) === 'dshc-mk').props['data-mark']
+  const waits = draw(ask)
+  assert.equal(textOf(link(waits)), 'asks you: U5')
+  link(waits).props.onClick({ stopPropagation() {} })
+  assert.deepEqual(opened, ['U5'])
+  assert.equal(mark(waits), 'needs-you')
+  // Answered: the step waits on the agent, in the mark, the count and the strip alike.
+  const handed = draw({ ...ask, pending: { id: 'm' } })
+  assert.equal(textOf(link(handed)), 'U5 is with the agent')
+  assert.equal(mark(handed), 'waiting')
+  assert.ok(!textOf(handed.find((n) => 'data-overall' in n.props)).includes('needs you'))
+  assert.ok(!link(draw({ ...ask, board: 'other' })), 'an ask of another board is not this step\'s')
+})
+
+test('what the user decided shows on the step: on an open row in place, on a closed one in its details', () => {
+  const decisions = [{ update: 'U5', question: 'Keep old links?', answer: 'No, leave it' }, { update: 'U6', question: 'Which colour?' }]
+  const view = withTasks(live, (ts) => ts.map((t) => (['2', '5'].includes(t.item) ? { ...t, decisions } : t)))
+  const said = (options) => ['2', '5'].map((item) => textOf(within(nodes(view, options), item)[0]).includes('You decided: "No, leave it" (U5: Keep old links?)'))
+  assert.deepEqual(said(), [false, true])
+  assert.deepEqual(said({ open: true }), [true, true])
+  assert.ok(render(view).includes('You left it to the agent (U6: Which colour?)'))
 })
 
 test('legacy owner waits render identically to canonical user waits', () => {
@@ -176,17 +194,6 @@ test('legacy owner waits render identically to canonical user waits', () => {
   assert.equal(strip(legacy).m.line, strip(live).m.line)
 })
 
-test('Needs you: no id column; the step id is in the title\'s tooltip, and the ask and command span the card', () => {
-  const card = nodes(live).find((n) => cls(n) === 'dshc-ni')
-  assert.ok(card, 'the card')
-  assert.ok(!nodes(live).some((n) => /\bdshc-id\b/.test(cls(n))), 'no id column to leave empty under it')
-  const title = nodes(live).find((n) => /dshc-nit/.test(cls(n)))
-  assert.equal(title.props.title, 'Step 1', 'the full id on hover')
-  const { exports } = load()
-  assert.match(exports.CSS, /\.dshc-ni\{display:grid;grid-template-columns:minmax\(0,1fr\) auto;/)
-  assert.match(exports.CSS, /\.dshc-ask\{grid-column:1\/-1;/, 'the ask starts at the card\'s left edge')
-  assert.match(exports.CSS, /\.dshc-ni \.dshc-cmd\{grid-column:1\/-1;/)
-})
 
 test('rows: mark · title · PR columns, tree order, a mark by shape, and dropped struck through and counted apart', () => {
   const all = nodes(live)
@@ -228,7 +235,7 @@ test('with the host\'s ui-primitives: the StateDot step for done at the marks\' 
   const dots = used.filter(([n]) => n === 'StateDot').map(([, p]) => [p.state, p.appearance, p.size])
   assert.deepEqual(dots, [['done', 'step', 12]], 'done #2 only: the same 12 px as the drawn marks')
   assert.ok(!dots.some(([s]) => s === 'ongoing'), 'never the spinner: nothing moves')
-  for (const n of ['IconWarningTriangleOutlineRegular', 'IconRightUpOutlineRegular', 'IconChevronRightOutlineRegular', 'IconCopyOutlineRegular']) assert.ok(used.some(([u]) => u === n), n)
+  for (const n of ['IconWarningTriangleOutlineRegular', 'IconChevronRightOutlineRegular']) assert.ok(used.some(([u]) => u === n), n)
   const mark = (item) => within(all, item).find((n) => cls(n) === 'dshc-mk')?.props['data-mark']
   assert.deepEqual(['5', '6b', '7'].map(mark), ['blocked', 'waiting', 'dropped'], 'the statuses with no StateDot step are drawn in its style')
 })
@@ -292,7 +299,7 @@ test('board text is only text: no markup, and only http(s) becomes an href', () 
 test('the expanded row: a key/value grid with Start when, Model and the command box', () => {
   const out = render(live, { open: true })
   for (const s of ['Start when\ndsh-cockpit 0.1 released', 'Model\nclaude-opus-5-5 · high', 'Reason\nNeeds item 1 merged.', 'git worktree add x -b y']) assert.ok(out.includes(s), s + ' in\n' + out)
-  assert.equal(nodes(live).filter((n) => 'data-command-box' in n.props).length, 1, 'collapsed: only the Needs you card')
+  assert.equal(nodes(live).filter((n) => 'data-command-box' in n.props).length, 0, 'collapsed')
   assert.equal(nodes(live, { open: true }).filter((n) => 'data-command-box' in n.props).length, 2)
   const chev = nodes(live).filter((n) => cls(n) === 'dshc-chev')
   assert.ok(chev.length && chev.every((n) => n.props['aria-expanded'] === false))
@@ -452,23 +459,10 @@ function textOf(node) {
 const strip = (view, openBoard) => { const { exports } = load(); const m = exports.dockModel(view); return { m, tree: exports.StripView({ m, openBoard }) } }
 const withTasks = (view, fn) => ({ ...view, board: { ...view.board, tasks: fn(view.board.tasks) } })
 
-test('the strip, needs you: "⚠ Needs you: <action> · Copy command · Board ›", copying the ready command', () => {
-  const { m, tree } = strip(live)
-  assert.equal(m.kind, 'needs you')
-  assert.equal(m.line, '⚠ Needs you: You: once CI is green, merge PR #892 by hand. · Copy command · Board ›')
-  assert.equal(textOf(tree), 'Needs you: You: once CI is green, merge PR #892 by hand.Copy command·Board ›', 'the action as written, no key or count')
-  const all = expand(tree)
-  const copy = all.find((n) => n.type === 'button' && n.props['data-copy-state'] === 'idle')
-  assert.equal(copy.props['aria-label'], 'Copy command for #884 Profile and guard')
-  const two = withTasks(live, (ts) => ts.map((t) => (t.item === '6b' ? { ...t, waitingOn: 'Owner' } : t)))
-  assert.equal(strip(two).m.line, '⚠ 2 need you · Board ›', 'two asks: a count and no Copy')
-  assert.ok(!expand(strip(two).tree).some((n) => n.props['data-copy-state']))
-})
 
-test('the strip, normal: "<key> · N of M done · <focus> · Board ›"; blocked names the blocker and its status, then in progress', () => {
+test('the strip: "<key> · N of M done · <focus> · Board ›"; blocked names the blocker and its status, then in progress', () => {
   const calm = withTasks(live, (ts) => ts.map((t) => (t.item === '1' ? { ...t, status: 'done', waitingOn: undefined } : t)))
   const { m, tree } = strip(calm)
-  assert.equal(m.kind, 'normal')
   assert.equal(m.line, "sim-883 · 2 of 5 done · 1 dropped · dsh-plugins#1 blocked by 'release notes' (not on the board) · Board ›")
   assert.ok(textOf(tree).includes('sim-883'))
   const blocked = withTasks(calm, (ts) => ts.map((t) => (t.item === '5' ? { ...t, dependsOn: ['1'] } : t.item === '1' ? { ...t, status: 'now' } : t)))
@@ -527,21 +521,14 @@ test('the strip at narrow widths: the action or focus first, then the count, the
   const calm = withTasks(live, (ts) => ts.map((t) => (t.item === '1' ? { ...t, status: 'done', waitingOn: undefined } : t)))
   const bar = (view) => expand(strip(view).tree).find((n) => n.props.className === 'dshc-strip')
   assert.equal(bar(calm).props.title, "sim-883 · 2 of 5 done · 1 dropped · dsh-plugins#1 blocked by 'release notes' (not on the board)")
-  assert.equal(bar(live).props.title, '⚠ Needs you: You: once CI is green, merge PR #892 by hand. (#884 Profile and guard) · 1 of 5 done · 1 dropped')
-  // Below 460 px: the continuous fill instead of the segments, no "· 1 dropped", and no bar beside a needs-you action.
+  // Below 460 px: the continuous fill instead of the segments and no "· 1 dropped".
   const all = expand(strip(calm).tree)
   assert.ok(all.some((n) => n.props.className === 'dshc-barbox dshc-alt'))
   assert.deepEqual(all.find((n) => n.props.className === 'dshc-more').children, [' · 1 dropped'])
-  assert.match(exports.CSS, /@container dshc-strip \(max-width:460px\)\{\.dshc-strip \.dshc-barbox\[data-alt\],\.dshc-strip \.dshc-more,\.dshc-strip\[data-kind="needs you"\] \.dshc-barbox\{display:none\}\.dshc-strip \.dshc-alt\{display:block\}\}/)
+  assert.match(exports.CSS, /@container dshc-strip \(max-width:460px\)\{\.dshc-strip \.dshc-barbox\[data-alt\],\.dshc-strip \.dshc-more\{display:none\}\.dshc-strip \.dshc-alt\{display:block\}\}/)
   assert.match(exports.CSS, /@container dshc-strip \(max-width:380px\)\{\.dshc-strip \.dshc-barbox\{display:none\}\}/)
 })
 
-test('the strip\'s Copy command announces its result, as the CommandBox does', () => {
-  const all = expand(strip(live).tree)
-  const copy = all.find((n) => n.props.className === 'dshc-copy')
-  assert.ok(copy, 'the shared CopyButton')
-  assert.ok(expand(copy).some((n) => n.props.role === 'status'))
-})
 
 test('the strip above 24 segments is one continuous bar', () => {
   const tasks = [{ item: 'r', what: 'root', status: 'now' }, ...Array.from({ length: 25 }, (_, i) => ({ item: String(i), what: 'w' + i, status: i < 5 ? 'done' : 'next', parent: 'r' }))]
@@ -631,13 +618,13 @@ test('the strip opens the Board tab: the strip at its focus row, a segment at it
   const all = expand(tree)
   const bar = all.find((n) => n.props.role === 'button' && n.props.className === 'dshc-strip')
   assert.equal(bar.props.tabIndex, 0, 'keyboard reachable')
-  assert.equal(bar.props['aria-label'], '⚠ Needs you: You: once CI is green, merge PR #892 by hand. · Copy command · Board ›')
+  assert.equal(bar.props['aria-label'], strip(live).m.line)
   bar.props.onClick({ stopPropagation() {} })
   const seg = all.find((n) => n.props['data-item'] === '5' && 'data-segment' in n.props)
   let stopped = false
   seg.props.onClick({ stopPropagation: () => { stopped = true } })
   all.find((n) => n.type === 'button' && textOf(n) === 'Board ›').props.onClick({ stopPropagation() {} })
-  assert.deepEqual(opened, ['1', '5', '1'])
+  assert.deepEqual(opened, ['5', '5', '5'])
   assert.ok(stopped)
 })
 
@@ -804,8 +791,6 @@ test('the strip counts open Inbox items apart from the tasks, and shows with ite
   assert.equal(m.line, "sim-883 · 2 of 5 done · 1 dropped · 1 in inbox · dsh-plugins#1 blocked by 'release notes' (not on the board) · Board ›")
   assert.ok(m.tooltip.includes(' · 1 in inbox · '))
   assert.ok(textOf(tree).includes('1 dropped·1 in inbox·'), textOf(tree))
-  const needs = strip(withInbox(live, INBOX)).m
-  assert.ok(needs.line.endsWith('Copy command · 1 in inbox · Board ›'), needs.line)
   assert.equal(m.bar.total, 5, 'items are not segments')
   const onlyInbox = strip({ key: 'session-1', board: { key: 'session-1', tasks: [], inbox: [INBOX[0]] } })
   assert.equal(onlyInbox.m.line, 'session-1 · 1 in inbox · Board ›', 'no "0 of 0 done" and no bar')
@@ -859,7 +844,7 @@ test('compact view shows stage track on flow items; stage tag shows on materiali
   assert.ok(nodes(view).some((n) => n.type === 'button' && textOf(n) === 'Expanded'), 'the flow toggle on the view bar')
 })
 
-// ---- Needs you toggle, graph view, the overall bar ----
+// ---- Graph view, the overall bar ----
 
 const J = (v) => JSON.parse(JSON.stringify(v))
 const expandAll = (root) => {
@@ -869,24 +854,6 @@ const expandAll = (root) => {
   return flat
 }
 
-test('Needs you: its title shows or hides the cards and keeps the count', () => {
-  const sec = nodes(live).find((n) => 'data-needs-you' in n.props)
-  const toggle = expand(sec).find((n) => 'data-needs-you-toggle' in n.props)
-  assert.equal(toggle.type, 'button')
-  assert.equal(toggle.props['aria-expanded'], true)
-  assert.match(textOf(toggle), /^Needs you1Hide/)
-  assert.ok(expand(sec).some((n) => cls(n) === 'dshc-ni'))
-  const { exports } = load()
-  const board = live.board
-  const flat = expandAll(exports.NeedsYou({ board, rows: exports.boardRows(board), byItem: new Map(board.tasks.map((t) => [t.item, t])), hidden: true }))
-  const hidden = flat.find((n) => 'data-needs-you' in n.props)
-  assert.ok('data-hidden' in hidden.props)
-  assert.ok(!flat.some((n) => cls(n) === 'dshc-ni'), 'hidden: no cards')
-  assert.match(textOf(hidden), /Needs you1Show/, 'hidden: one line with the count and Show')
-  // The choice is kept in this browser.
-  const kept = load({ prefs: { needsYouHidden: true } }).exports
-  assert.ok(!expandAll(kept.BoardView({ view: live, now: 0 })).some((n) => cls(n) === 'dshc-ni'))
-})
 
 test('the overall bar is the first card of the sections, with a key of each state', () => {
   const all = nodes(live)

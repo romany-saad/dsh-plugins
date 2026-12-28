@@ -8,8 +8,10 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { listBoards } from '../reader.js'
 import { driftConfigured, linkOptions } from './config.js'
+import { unreachableText } from './relay.js'
 import { BoardError, boardFile, createStore, parseBoard } from './store.js'
 import { boardTree } from './tree.js'
+import { claimPrompt, replyPrompt, waitsForUser } from './updates.js'
 
 /** The Updates tab: GET reads the threads and the switch; POST is the user's own action. */
 export const UPDATES_ROUTE = '/api/dsh-cockpit/updates'
@@ -122,7 +124,7 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
  */
-export function createUpdatesHandler(updates, deliver, bindings = async () => new Map(), signal = async () => {}) {
+export function createUpdatesHandler({ updates, asks, deliver, bindings = async () => new Map(), signal = async () => {} }) {
   // A thread written before its session opened a board takes the one it has now.
   const view = async (sessionId) => {
     const v = updates.view(sessionId)
@@ -133,25 +135,36 @@ export function createUpdatesHandler(updates, deliver, bindings = async () => ne
     for (const { board } of threads) {
       if (board && !boardSessions[board]) boardSessions[board] = [...new Set([...[...now].filter(([, key]) => key === board).map(([id]) => id), ...threads.filter((t) => t.board === board).map((t) => t.sessionId)])]
     }
-    return { ...v, boardSessions, threads }
+    // handover: open threads say themselves whether they are with the agent (an older host's do not).
+    return { ...v, handover: true, boardSessions, threads }
+  }
+  /** The user's turn in a thread goes to its agent; when it cannot, the thread stays theirs and says why. */
+  const hand = async (prior, write, text) => {
+    const messageId = randomUUID()
+    const thread = await write(messageId)
+    try {
+      await deliver(thread, text(thread), messageId)
+    } catch (error) {
+      const why = unreachableText(error)
+      await updates.undeliver(prior, messageId, why)
+      return why
+    }
   }
   return async (request) => {
     if (request.method !== 'POST') return json(await view(param(request, 'sessionId')))
     try {
       const a = await request.json()
-      if (a.action === 'reply') {
-        const messageId = randomUUID()
-        const thread = await updates.userReply(a.id, a.text, messageId)
-        try {
-          await deliver(thread, a.text, messageId)
-        } catch (error) {
-          await updates.undoReply(a.id, messageId)
-          return json({ error: 'The session did not take the reply: ' + (error?.message ?? error) }, 502)
-        }
+      let failed
+      if (a.action === 'reply') failed = await hand(updates.get(a.id), (messageId) => updates.userReply(a.id, a.text, messageId), (t) => replyPrompt(t, a.text))
+      else if (a.action === 'resolve' && !updates.get(a.id).fyi) {
+        // A second click, from another page, changes nothing.
+        const prior = updates.get(a.id)
+        if (waitsForUser(prior)) failed = await hand(prior, (messageId) => updates.userClaim(a.id, messageId), claimPrompt)
       } else if (a.action === 'resolve' || a.action === 'reopen') await signal((await updates.userResolve(a.id, a.action === 'resolve')).sessionId)
+      else if (a.action === 'close') await asks.close(a.id, () => updates.userClose(a.id))
       else if (a.action === 'unattended') await updates.setUnattended(a)
       else return json({ error: 'unknown action' }, 400)
-      return json(await view(a.sessionId))
+      return failed ? json({ error: failed, view: await view(a.sessionId) }, 502) : json(await view(a.sessionId))
     } catch (error) {
       if (error instanceof BoardError || error instanceof SyntaxError) return json({ error: error.message }, 400)
       throw error
@@ -159,10 +172,10 @@ export function createUpdatesHandler(updates, deliver, bindings = async () => ne
   }
 }
 
-export function registerRoutes(ctx, { dataDir, config, updates, deliver, signal }) {
+export function registerRoutes(ctx, { dataDir, config, updates, asks, deliver, signal }) {
   if (updates) {
     const store = createStore({ dataDir })
-    const handle = createUpdatesHandler(updates, deliver, () => store.readBindings(), signal)
+    const handle = createUpdatesHandler({ updates, asks, deliver, signal, bindings: () => store.readBindings() })
     ctx.connection.fetch.register({
       path: UPDATES_ROUTE,
       methods: ['GET', 'POST'],

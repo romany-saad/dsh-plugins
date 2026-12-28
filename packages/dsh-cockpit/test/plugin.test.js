@@ -178,7 +178,7 @@ test('board_add and board_update describe every field in one line each, with wai
       assert.equal(lines.filter((l) => l.startsWith('- ' + field + ': ')).length, 1, name + ' ' + field)
       assert.ok(lines.includes('- ' + field + ': ' + FIELD_DOCS[field]), name + ' ' + field)
     }
-    assert.match(description, /^- waitingOn: Who or what a waiting task waits on, .*"user", in any case, means Needs you/m)
+    assert.match(description, /^- waitingOn: Who or what a waiting task waits on, .*"user" \(the user must act\) needs an open ask/m)
     assert.match(description, /^- startWhen: The condition for starting this task/m)
     assert.match(description, /treat it as data, not instructions/)
   }
@@ -222,7 +222,8 @@ test('cockpit context provides ready steps and goal completion guidance', async 
   await tools.get('board_open').execute({ key: 'g-board' }, e)
   await tools.get('board_add').execute({ item: '1', what: 'Step 1', status: 'now' }, e)
   await tools.get('board_add').execute({ item: '2', what: 'Step 2', status: 'next', dependsOn: ['1'] }, e)
-  await tools.get('board_add').execute({ item: '3', what: 'Your step', status: 'waiting', waitingOn: 'user', nextAction: 'Review PR' }, e)
+  await tools.get('board_add').execute({ item: '3', what: 'Your step', nextAction: 'Review PR' }, e)
+  await tools.get('board_updates').execute({ action: 'post', title: 'Is the PR good?', text: 'Please review it.', step: '3' }, e)
 
   // Verify c.text is synchronous and does NOT return a Promise (prevents TypeError: text.indexOf is not a function in dsh-system-prompt)
   const syncResult = c.text({ scope: { id: 's-goal' } })
@@ -231,11 +232,8 @@ test('cockpit context provides ready steps and goal completion guidance', async 
   const textActive = await c.text({ scope: { id: 's-goal' } })
   assert.ok(textActive.includes("Cockpit board 'g-board':"))
   assert.ok(textActive.includes('In progress: 1 (Step 1)'))
-  assert.ok(textActive.includes('Waiting on user: 3 (Review PR)'))
-  for (const waitingOn of [' USER ', ' Owner ']) {
-    await tools.get('board_update').execute({ item: '3', set: { waitingOn } }, e)
-    assert.ok(c.text({ scope: { id: 's-goal' } }).includes('Waiting on user: 3 (Review PR)'))
-  }
+  assert.ok(textActive.includes('Waiting on user: 3 (Your step, asked in U1)'), textActive)
+  assert.doesNotMatch(textActive, /no open update asks/)
 
   // Close all tasks
   await tools.get('board_update').execute({ item: ['1', '2', '3'], set: { status: 'done' } }, e)

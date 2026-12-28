@@ -238,7 +238,7 @@ test('the view follows the tools: a board the hub opens and changes shows on the
   await start(ctx, {})
   assert.equal((await (await conn.request(ROUTES.view + '?sessionId=hub')).json()).key, null)
   await tools.get('board_open').execute({ key: 'live' }, exec('hub'))
-  await tools.get('board_add').execute({ what: 'first', waitingOn: 'owner' }, exec('hub'))
+  await tools.get('board_add').execute({ what: 'first', waitingOn: 'CI' }, exec('hub'))
   const v = await (await conn.request(ROUTES.view + '?sessionId=hub')).json()
   assert.equal(v.key, 'live')
   assert.equal(v.board.revision, 2)

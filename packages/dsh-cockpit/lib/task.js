@@ -14,7 +14,7 @@ export const STRING_FIELDS = [
 ]
 
 /** Every task field, in the order the file stores them. */
-export const TASK_FIELDS = ['item', 'what', 'status', ...STRING_FIELDS, 'dependsOn', 'flow', 'extra', 'updatedAt']
+export const TASK_FIELDS = ['item', 'what', 'status', ...STRING_FIELDS, 'dependsOn', 'flow', 'extra', 'decisions', 'updatedAt']
 
 /** done or dropped. */
 export const isClosed = (status) => CLOSED_STATUSES.includes(status)

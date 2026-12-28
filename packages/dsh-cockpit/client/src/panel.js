@@ -10,13 +10,13 @@
 // become links, in a new tab with rel="noopener noreferrer". Nothing here
 // writes to the board or runs a command.
 const React = require('react')
-const { EMPTY_STATE, STATUS_MARK, boardFlags, boardGroups, boardRows, boardSegments, sectionOrder, segmentKind, driftState, driftWords, firstByItem, needsYou, problems, progressText, prText, refUrl, rowCells, shortRef, stripModel, stripText, stripTitle, titleParts } = require('../../lib/rows.js')
+const { EMPTY_STATE, STATUS_MARK, boardFlags, boardGroups, boardRows, boardSegments, sectionOrder, segmentKind, driftState, driftWords, firstByItem, problems, progressText, prText, refUrl, rowCells, shortRef, stripModel, stripText, stripTitle, titleParts } = require('../../lib/rows.js')
 const { callTitle } = require('../../lib/present.js')
 const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('../../lib/inbox.js')
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { REPLY_NODE, UPDATES_CSS, makeUpdates, replyDefinition, SIGNAL_NODE, signalDefinition } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, boardAsks, makeUpdates, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
 const h = React.createElement
 
 /**
@@ -96,14 +96,6 @@ const CSS = [
   // Section titles as the host's panels write them (the todo panel): 12-13 px, medium, sentence case.
   '.dshc-sech{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;line-height:18px;margin-bottom:6px}',
   '.dshc-warn{color:var(--dshc-warn)}.dshc-err{color:var(--dshc-err)}',
-  // The card: title and Open link on one line; the ask and the command span the whole card.
-  // The step id is in the title's tooltip, so no column is kept for it.
-  '.dshc-ni{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:4px;background:var(--dshc-l1);border:1px solid var(--dshc-border);border-radius:var(--dsw-radius-md,8px);padding:8px 10px}',
-  '.dshc-ni+.dshc-ni{margin-top:6px}',
-  '.dshc-nit{font-weight:500}',
-  '.dshc-ask{grid-column:1/-1;font-size:12px;line-height:16px;color:var(--dshc-s);overflow-wrap:anywhere}',
-  '.dshc-ni .dshc-cmd{grid-column:1/-1;margin-top:2px}',
-  '.dshc-open{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;background:var(--dshc-l2);border:1px solid var(--dshc-border);border-radius:6px;padding:4px 4px 4px 10px;margin-top:4px;position:relative}',
   '.dshc-cmd code{font-family:' + MONO + ';font-size:12px;line-height:18px;padding:3px 0;color:var(--dshc-p);white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}',
   // The host's small outline button (ui-primitives Button, variant outline, size sm), 24 px tall in a box.
@@ -122,12 +114,6 @@ const CSS = [
   '.dshc-legend{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px;font-size:11px;line-height:16px;color:var(--dshc-s)}',
   '.dshc-legend>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}',
   '.dshc-legend .dshc-run{display:inline-block;flex:none;width:8px;height:8px;border-radius:2px}',
-  // Needs you, shown or hidden from its title (kept in localStorage).
-  '.dshc-nytog{display:flex;align-items:center;gap:6px;width:100%;padding:0;border:0;background:none;font:inherit;font-size:12px;font-weight:500;line-height:18px;color:var(--dshc-warn);cursor:pointer;text-align:left}',
-  '.dshc-nytog .dshc-nyn{color:var(--dshc-s);font-weight:400}',
-  '.dshc-nytog .dshc-nyx{margin-left:auto;display:inline-flex;align-items:center;gap:2px;color:var(--dshc-t);font-weight:400}',
-  '.dshc-sec[data-needs-you][data-hidden]{padding-bottom:8px}',
-  '.dshc-sec[data-needs-you]:not([data-hidden]) .dshc-nytog{margin-bottom:6px}',
   // List | Graph, and Compact | Expanded for flows, on one bar above the sections.
   '.dshc-vbar{gap:8px}',
   '.dshc-vsw{display:inline-flex;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-sm,6px);overflow:hidden}',
@@ -262,6 +248,9 @@ const CSS = [
   '.dshc-tag{align-self:flex-start;display:inline-flex;align-items:center;border-radius:999px;corner-shape:round;padding:1px 8px;font-size:11px;font-weight:500;line-height:16px;white-space:nowrap}',
   '.dshc-tag-warn{color:var(--dshc-warn);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 12%,transparent)}',
   '.dshc-tag-quiet{color:var(--dshc-s);background:var(--dshc-l2)}',
+  // A step's open ask: a tag that is a button to its update.
+  '.dshc-asks{border:0;font-family:inherit;cursor:pointer}.dshc-asks:hover{text-decoration:underline}',
+  '.dshc-decided{color:var(--dshc-p)}',
   '.dshc-detail{grid-column:2/-1;margin-top:6px;padding-top:8px;border-top:1px dashed var(--dshc-border);min-height:0}',
   '.dshc-detail dl{display:grid;grid-template-columns:80px minmax(0,1fr);column-gap:8px;row-gap:4px;margin:0 0 4px;font-size:12px;line-height:16px}',
   '.dshc-detail dt{color:var(--dshc-t)}.dshc-detail dd{margin:0;color:var(--dshc-s);overflow-wrap:anywhere}.dshc-detail dd.dshc-mono{color:var(--dshc-p)}',
@@ -340,7 +329,7 @@ const CSS = [
   // below its segments' 10 px each is the continuous fill (Bar).
   '.dshc-strip .dshc-barbox{flex:0 1000 auto;min-width:32px;margin:0}',
   '.dshc-strip .dshc-alt{flex:0 1000 72px;display:none}',
-  '@container dshc-strip (max-width:460px){.dshc-strip .dshc-barbox[data-alt],.dshc-strip .dshc-more,.dshc-strip[data-kind="needs you"] .dshc-barbox{display:none}.dshc-strip .dshc-alt{display:block}}',
+  '@container dshc-strip (max-width:460px){.dshc-strip .dshc-barbox[data-alt],.dshc-strip .dshc-more{display:none}.dshc-strip .dshc-alt{display:block}}',
   '.dshc-strip .dshc-key{color:var(--dshc-t);font-size:12px;font-weight:400;flex:0 0 auto;max-width:120px}',
   '@container dshc-strip (max-width:600px){.dshc-strip .dshc-key,.dshc-strip .dshc-key+.dshc-sep{display:none}}',
   '@container dshc-strip (max-width:380px){.dshc-strip .dshc-barbox{display:none}}',
@@ -360,7 +349,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const { useUpdates, want, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 
 function useStyle() {
   React.useEffect(() => {
@@ -389,7 +378,6 @@ const warnIcon = (size = 12) => hostIcon('IconWarningTriangleOutlineRegular', si
 const checkIcon = () => svg(10, h('path', { d: 'M3.5 8.5l3 3 6-7' }), { strokeWidth: 2.4, className: 'dshc-check' })
 // The host has no lock icon; this one is drawn on its 16 px grid and stroke.
 const lockIcon = () => svg(12, [h('rect', { key: 1, x: 3.5, y: 7, width: 9, height: 6.5, rx: 1.5 }), h('path', { key: 2, d: 'M5.5 7V5a2.5 2.5 0 015 0v2' })])
-const extIcon = () => hostIcon('IconRightUpOutlineRegular', 12, () => svg(12, [h('path', { key: 1, d: 'M9 3.5h3.5V7' }), h('path', { key: 2, d: 'M12.5 3.5L7 9' }), h('path', { key: 3, d: 'M11 9.5v2.5a1 1 0 01-1 1H4.5a1 1 0 01-1-1V6.5a1 1 0 011-1H7' })], { strokeWidth: 1.5 }))
 const downIcon = () => hostIcon('IconChevronDownOutlineRegular', 14, () => svg(14, [h('path', { key: 1, d: 'M8 3.5v9' }), h('path', { key: 2, d: 'M4.5 9L8 12.5 11.5 9' })], { strokeWidth: 1.5 }))
 const chevIcon = (open) => h('span', { className: 'dshc-chevic', 'data-open': open || undefined, 'aria-hidden': true },
   hostIcon('IconChevronRightOutlineRegular', 14, () => svg(14, h('path', { d: 'M6 4l4 4-4 4' }))))
@@ -554,7 +542,7 @@ function Overall({ overall }) {
       h('span', { className: 'dshc-run', 'data-run': r.kind, 'aria-hidden': true }), r.count + ' ' + (KIND_WORDS[r.kind] || r.kind)))) : null)
 }
 
-// ---- Persisted view choices (this browser): Needs you shown or hidden, list or graph ----
+// ---- Persisted view choice (this browser): list, graph or agents ----
 const PREF = 'dsh-cockpit.view'
 function readPref(name, fallback) {
   try { const v = JSON.parse(localStorage.getItem(PREF) || '{}')[name]; return v === undefined ? fallback : v } catch { return fallback }
@@ -575,41 +563,6 @@ function Title({ task, parent, url, className, plainTitle }) {
     p.issue ? h(Link, { url, title: p.issue }, p.ref) : null,
     p.issue && p.what ? ' ' : null,
     p.what)
-}
-
-/** "Open PR #892 ↗" for a linked pr, else "Open #884 ↗" for a linked issue; nothing without a link. */
-function OpenLink({ row, parent }) {
-  const pr = safeUrl(row.prUrl)
-  const url = pr || safeUrl(row.issueUrl)
-  if (!url) return null
-  const label = pr ? 'Open ' + prText(row.pr) : 'Open ' + shortRef(row.issue, parent)
-  return h('a', { className: 'dshc-open', href: url, target: '_blank', rel: 'noopener noreferrer', title: pr ? row.pr : row.issue, onClick: stop }, label, extIcon())
-}
-
-/**
- * Needs you, at the top of the tab: its title is a button that shows or hides
- * the cards (remembered in this browser). Hidden, it stays one line with the
- * count, so a step that needs you is never out of sight.
- */
-function NeedsYou({ board, rows, byItem, hidden, setHidden }) {
-  const mine = needsYou(board.tasks)
-  if (!mine.length) return null
-  const rowOf = new Map(rows.map((r) => [r.item, r]))
-  const toggle = h('button', { type: 'button', className: 'dshc-nytog', 'aria-expanded': !hidden, 'data-needs-you-toggle': '', onClick: () => setHidden && setHidden(!hidden), title: hidden ? 'Show the steps that need you' : 'Hide the steps that need you' },
-    warnIcon(), 'Needs you', h('span', { className: 'dshc-nyn' }, String(mine.length)),
-    h('span', { className: 'dshc-nyx' }, hidden ? 'Show' : 'Hide', chevIcon(!hidden)))
-  return h('section', { className: 'dshc-sec', 'data-needs-you': '', 'data-hidden': hidden ? '' : undefined, 'aria-label': 'Needs you' },
-    toggle,
-    hidden ? null : mine.map((t) => {
-      const r = rowOf.get(t.item)
-      const ask = typeof t.nextAction === 'string' && t.nextAction.trim() ? t.nextAction.trim() : undefined
-      const command = typeof t.readyCommand === 'string' && t.readyCommand.trim() ? t.readyCommand.trim() : undefined
-      return h('div', { key: t.item, className: 'dshc-ni', 'data-item': t.item },
-        h(Title, { task: byItem.get(t.item), parent: board.parent, url: r && r.issueUrl, className: 'dshc-wrap dshc-nit', plainTitle: 'Step ' + t.item }),
-        r ? h(OpenLink, { row: r, parent: board.parent }) || h('span', null) : h('span', null),
-        ask ? h('span', { className: 'dshc-ask' }, ask) : null,
-        command ? h(CommandBox, { command, label: 'Copy command for ' + (r ? r.title : t.item) }) : null)
-    }))
 }
 
 /** One line per problem, naming its reference; ↓ moves focus to its row. None: nothing. */
@@ -695,7 +648,7 @@ function Count({ progress }) {
     progress.needsYou ? [' · ', h('span', { key: 'n', className: 'dshc-need' }, progress.needsYou + ' needs you')] : null)
 }
 
-function Meta({ c, bar, parent }) {
+function Meta({ c, bar, parent, ask, openUpdate }) {
   const lines = []
   // A root parent's bar; its count is on its title line (TaskRow).
   if (bar) lines.push(h(Bar, { key: 'bar', bar }))
@@ -716,7 +669,9 @@ function Meta({ c, bar, parent }) {
     }
   }
   if (c.line) lines.push(h('span', { key: 'line', className: 'dshc-wrap', 'data-line': '' }, c.line))
-  if (c.needsYou) lines.push(tag('you', 'dshc-tag-warn', 'Needs you · see top'))
+  // The step's open ask, in the Updates list: with the user, or with the agent after an answer.
+  if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (withAgent(ask) ? ' dshc-tag-quiet' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, withAgent(ask) ? ask.id + ' is with the agent' : 'asks you: ' + ask.id))
+  c.decisions.forEach((d, i) => lines.push(h('span', { key: 'd' + i, className: 'dshc-wrap dshc-decided', 'data-decision': '' }, d)))
   if (c.blockedBy.length) {
     lines.push(h('span', { key: 'b', className: 'dshc-block' }, lockIcon(),
       h('span', { className: 'dshc-wrap' }, h('b', null, 'Blocked by '), c.blockedBy.map((b, i) => h('span', { key: i }, i ? ', ' : '', h('b', { title: b.ref }, shortRef(b.ref, parent)), ' ', h('span', { className: 'dshc-st' }, '(' + b.status + ')'))))))
@@ -742,7 +697,7 @@ function Detail({ c, title }) {
     c.command ? h(CommandBox, { command: c.command, label: 'Copy command for ' + title }) : null)
 }
 
-/** For a next row that is not in Needs you: true when ready, false when blocked (its segment's kind); else undefined. */
+/** For a next row that does not wait on the user: true when ready, false when blocked (its segment's kind); else undefined. */
 const nextReady = (row) => (row.status === 'next' && !row.needsYou ? row.ready === true : undefined)
 
 /** Each indent step, and the elbow with its margins (2 + 8 + 6), in px. */
@@ -798,7 +753,7 @@ function stepCopyActions(step, copy) {
 /** The props that open a step's menu; none without the host's useContextMenu. */
 const menuProps = (menu, target, handlers) => (menu && typeof menu.getTriggerProps === 'function' ? menu.getTriggerProps(target, handlers) : handlers || {})
 
-function TaskRow({ boardKey, parent, row, task, flags, bar, expandedView, onGraph, menu, sessionId }) {
+function TaskRow({ boardKey, parent, row, task, flags, bar, expandedView, onGraph, menu, sessionId, ask, openUpdate }) {
   const c = rowCells(row, flags)
   const id = boardKey + '\u0000' + row.item
   const [open, setOpen] = React.useState(expanded.get(id) === true)
@@ -836,7 +791,7 @@ function TaskRow({ boardKey, parent, row, task, flags, bar, expandedView, onGrap
         ? h('button', { type: 'button', className: 'dshc-chev', 'aria-expanded': isOpen, 'aria-label': 'Details for ' + row.title, onClick: (e) => { e.stopPropagation(); toggle() } }, chevIcon(isOpen))
         // A task row keeps its chevron column; a parent row gives the room to its count.
         : c.parent ? null : h('span', null),
-      h(Meta, { c, bar, parent }),
+      h(Meta, { c, bar, parent, ask, openUpdate }),
       isOpen ? h(Detail, { c, title: row.title }) : null))
 }
 
@@ -1305,11 +1260,10 @@ function AgentsView({ sessionId, useSessions, useSessionStatus, agents }) {
 }
 
 /** The tab's body for one view answer (pure render; exported for tests). */
-function BoardView({ view, now, fill, agentProps, menu, sessionId }) {
+function BoardView({ view, now, fill, agentProps, menu, sessionId, updates, openUpdate }) {
   if (!view.key) return h(Empty, { fill })
   if (!view.board) return h('p', { className: 'dshc-msg', role: 'alert' }, view.key + ': ' + view.error)
   const [expandedView, setExpandedView] = React.useState(false)
-  const [needsHidden, setNeedsHidden] = usePref('needsYouHidden', false)
   const [mode, setMode] = usePref('mode', 'list')
   // A graph node's double-click: back to the list, then that row once it is drawn.
   const [focus, setFocus] = React.useState(null)
@@ -1317,7 +1271,9 @@ function BoardView({ view, now, fill, agentProps, menu, sessionId }) {
   const [graphPin, setGraphPin] = React.useState(null)
   const toGraph = (item) => { setGraphPin(item); setMode('graph') }
   React.useEffect(() => { if (focus && mode !== 'graph') { showRow(focus.item, focus.root); setFocus(null) } }, [focus, mode])
-  const { board } = view
+  // The asks of this board's steps; a step whose ask is with the agent does not need the user now.
+  const asks = boardAsks(updates, view.board.key)
+  const board = withAsks(view.board, asks)
   const tasks = Array.isArray(board.tasks) ? board.tasks : []
   const links = view.links && typeof view.links === 'object' ? view.links : {}
   const rows = boardRows(board, { links })
@@ -1336,7 +1292,6 @@ function BoardView({ view, now, fill, agentProps, menu, sessionId }) {
   const switcher = (value, label) => h('button', { key: value, type: 'button', 'aria-pressed': mode === value, 'data-view': value, onClick: () => { setGraphPin(null); setMode(value) } }, label)
   return h('div', null,
     h(Header, { board, view, rows, now }),
-    h(NeedsYou, { board, rows, byItem, hidden: needsHidden, setHidden: setNeedsHidden }),
     h(Problems, { list }),
     h(Inbox, { board, fill }),
     // List | Graph | Agents; Agents shows even before the board has steps.
@@ -1358,7 +1313,7 @@ function BoardView({ view, now, fill, agentProps, menu, sessionId }) {
       h('ul', { className: 'dshc-tree', role: 'list' }, g.rows.map((row) => h(TaskRow, {
         key: String(board.key) + '\u0000' + row.item, boardKey: board.key, parent: board.parent, row, task: byItem.get(row.item), flags: flagsOf.get(row.item) || [],
         bar: row.depth === 0 && row.progress ? boardSegments(board, rows, row.item) : undefined,
-        expandedView, onGraph: toGraph, menu, sessionId,
+        expandedView, onGraph: toGraph, menu, sessionId, ask: asks.get(row.item), openUpdate,
       }))))))
       : h('p', { className: 'dshc-msg' }, inboxOf(board).length ? 'No tasks yet: refine Inbox items to add them.' : 'No tasks yet.'))
 }
@@ -1425,14 +1380,16 @@ function BoardBody(props) {
   const info = typeof useTabInfo === 'function' ? useTabInfo()?.tab : undefined
   const nav = info && info.navigation
   React.useEffect(() => { if (nav && nav.params) setTab(nav.params.view === 'updates' ? 'updates' : 'tasks') }, [nav && nav.revision])
+  // Another session's ask on the same board is in HQ, not in this session's list.
+  const openUpdate = (t) => { want(t.id); if (t.sessionId === sessionId) setTab('updates'); else if (openUpdates) openUpdates() }
   return h('div', { 'data-dsh-cockpit-board': '' },
     h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act }),
     tab === 'updates'
       ? h(UpdatesView, { ...updates, sessionId, now, openPage: openUpdates })
-      : h(TasksBody, props))
+      : h(TasksBody, { ...props, updates: updates.data, openUpdate }))
 }
 
-function TasksBody({ sessionId, useTabInfo, useInput, inputActions, useSessions, useSessionStatus, agents, useContextMenu }) {
+function TasksBody({ sessionId, useTabInfo, useInput, inputActions, useSessions, useSessionStatus, agents, useContextMenu, updates, openUpdate }) {
   // DSH's shared right-click menu (dsh-client-ui-context-menu), when the shell has it.
   const menu = typeof useContextMenu === 'function' ? useContextMenu() : undefined
   useStyle()
@@ -1445,26 +1402,25 @@ function TasksBody({ sessionId, useTabInfo, useInput, inputActions, useSessions,
   if (loading) return wrap(h('p', { className: 'dshc-msg' }, 'Loading board…'))
   // A failed poll keeps the last view; only with none is the error shown.
   if (!view) return wrap(h('p', { className: 'dshc-msg', role: 'alert' }, 'Board unavailable: ' + error))
-  return wrap(h(BoardView, { view, now, fill, menu, sessionId, agentProps: { sessionId, useSessions, useSessionStatus, agents } }))
+  return wrap(h(BoardView, { view, now, fill, menu, sessionId, updates, openUpdate, agentProps: { sessionId, useSessions, useSessionStatus, agents } }))
 }
 
 // ---- The progress strip above the chat input (conversation.input.dock) ----
 
 /** The strip's model for one view answer (pure; exported for tests): undefined, so nothing shows, without a bound board that parsed. */
-function dockModel(view) {
+function dockModel(view, updates) {
   if (!view || !view.key || !view.board || !Array.isArray(view.board.tasks)) return undefined
-  const board = { ...view.board, key: view.board.key || view.key }
+  const key = view.board.key || view.key
+  const board = withAsks({ ...view.board, key }, boardAsks(updates, key))
   const m = stripModel(board, boardRows(board, { links: view.links }))
   // The count, and what a narrow strip may leave out of it (" · 1 dropped").
   const count = m.bar.total ? m.bar.done + ' of ' + m.bar.total + ' done' : ''
   // Open Inbox items (#51), after the count: they are not tasks, so not in it.
   const inbox = inboxCount(inboxOf(board))
   const base = m.bar.total ? m : { ...m, done: '' }
-  // "<key> · N of M done · 2 in inbox · <focus> · Board ›"; a needs-you strip ends with it.
-  const withInbox = base.kind === 'needs you' || !inbox ? base : { ...base, done: [base.done, inbox].filter(Boolean).join(' · ') }
-  const line = stripText(withInbox) .replace(/ · Board ›$/, base.kind === 'needs you' && inbox ? ' · ' + inbox + ' · Board ›' : ' · Board ›')
-  const tooltip = stripTitle(withInbox) + (base.kind === 'needs you' && inbox ? ' · ' + inbox : '')
-  return { ...base, count, more: m.bar.total ? m.done.slice(count.length) || undefined : undefined, inbox: inbox || undefined, line, tooltip }
+  // "<key> · N of M done · 2 in inbox · <focus> · Board ›".
+  const said = inbox ? { ...base, done: [base.done, inbox].filter(Boolean).join(' · ') } : base
+  return { ...base, count, more: m.bar.total ? m.done.slice(count.length) || undefined : undefined, inbox: inbox || undefined, line: stripText(said), tooltip: stripTitle(said) }
 }
 
 /** The bar's width in the strip at its widest: its segments at 10 px with 1 px gaps, between 48 and 120 px; squeezed below that, it is the continuous fill. */
@@ -1531,33 +1487,23 @@ function StripView({ m, openBoard }) {
   const [ref, snap] = useWholeStrip()
   const open = (item) => (e) => { if (e && e.stopPropagation) e.stopPropagation(); if (openBoard) openBoard(item) }
   const go = h('button', { key: 'go', type: 'button', className: 'dshc-go', onClick: open(m.item) }, 'Board ›')
-  const parts = m.kind === 'needs you'
-    ? [
-      h('span', { key: 'w', className: 'dshc-ic' }, warnIcon(12)),
-      h('span', { key: 'f', className: 'dshc-focus dshc-trunc' },
-        h('span', { className: 'dshc-need' }, m.text.startsWith('Needs you:') ? 'Needs you:' : m.text),
-        m.text.startsWith('Needs you:') ? m.text.slice('Needs you:'.length) : null),
-      m.command ? h(CopyButton, { key: 'c', text: m.command, label: 'Copy command for ' + (m.title || m.item), words: 'Copy command', icon: false }) : null,
-      m.command ? sep('s2') : null,
-      go,
-    ]
-    : [
-      m.key ? h('span', { key: 'k', className: 'dshc-mono dshc-key dshc-trunc', title: m.key }, m.key) : null,
-      m.key && (m.count || m.inbox) ? sep('s1') : null,
-      m.count ? h('span', { key: 'd', className: 'dshc-done' }, m.count, m.more ? h('span', { className: 'dshc-more' }, m.more) : null) : null,
-      m.count && m.inbox ? sep('s3') : null,
-      // Open Inbox items, next to the count: they are not in it.
-      m.inbox ? h('span', { key: 'i', className: 'dshc-inb' }, m.inbox) : null,
-      m.focus ? sep('s2') : null,
-      h('span', { key: 'f', className: 'dshc-focus dshc-trunc' }, m.focus || ''),
-      go,
-    ]
-  return h('div', { 'data-dsh-cockpit-dock': '', 'data-strip': m.kind, className: 'dshc-stripbox' },
+  const parts = [
+    m.key ? h('span', { key: 'k', className: 'dshc-mono dshc-key dshc-trunc', title: m.key }, m.key) : null,
+    m.key && (m.count || m.inbox) ? sep('s1') : null,
+    m.count ? h('span', { key: 'd', className: 'dshc-done' }, m.count, m.more ? h('span', { className: 'dshc-more' }, m.more) : null) : null,
+    m.count && m.inbox ? sep('s3') : null,
+    // Open Inbox items, next to the count: they are not in it.
+    m.inbox ? h('span', { key: 'i', className: 'dshc-inb' }, m.inbox) : null,
+    m.focus ? sep('s2') : null,
+    h('span', { key: 'f', className: 'dshc-focus dshc-trunc' }, m.focus || ''),
+    go,
+  ]
+  return h('div', { 'data-dsh-cockpit-dock': '', 'data-strip': '', className: 'dshc-stripbox' },
     // A div, not a button: the segments and buttons inside take their own clicks.
     // The tooltip carries the full text, whatever the width cuts.
     h('div', {
       ref, style: snap ? { width: snap.width, marginLeft: snap.left, marginRight: 0 } : undefined,
-      className: 'dshc-strip', role: 'button', tabIndex: 0, 'aria-label': m.line, title: m.tooltip, 'data-kind': m.kind, onClick: open(m.item),
+      className: 'dshc-strip', role: 'button', tabIndex: 0, 'aria-label': m.line, title: m.tooltip, onClick: open(m.item),
       onKeyDown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(m.item)() } },
     },
       m.bar.total ? h(Bar, { bar: m.bar, onSegment: (item) => open(item)(), width: stripBarWidth(m.bar, snap ? snap.width : 0), hasAlt: !m.bar.continuous }) : null,
@@ -1570,9 +1516,9 @@ function BoardDock({ sessionId, openBoard }) {
   useStyle()
   const { view } = useView(sessionId)
   const updates = useUpdates(sessionId)
-  const m = dockModel(view)
+  const m = dockModel(view, updates.data)
   return h(React.Fragment, null,
-    h(UpdatesStrip, { data: updates.data, sessionId, open: () => openBoard && openBoard(undefined, 'updates') }),
+    h(UpdatesStrip, { data: updates.data, sessionId, open: (id) => { want(id); if (openBoard) openBoard(undefined, 'updates') } }),
     m ? h(StripView, { m, openBoard }) : null)
 }
 
@@ -1720,4 +1666,4 @@ function apply(ctx) {
   }, BoardDock))
 }
 
-module.exports = { apply, inject, agentRunsBelow, agentShown, STEP_TARGET, stepTarget, stepCopyActions, AgentsView, agentModel, agentModelText, agentCatalogOf, agentCatalogs, agentTreeCounts, agentBranchesToLoad, agentChatAddress, agentDurationText, agentTokenText, titleInset, graphFocus, GraphView, BoardView, StripView, NeedsYou, useFill, Bar, stackRuns, graphLayout, boardRows, boardSegments, dockModel, segmentWidths, segmentRadius, segmentsFit: (w, n) => segmentWidths(w, n) !== undefined, halfFill, fillWidth, stripBarWidth, toolCardModel, cardBody, whenText, clockText, headerMeta, driftLine, showDrift, safeUrl, copyStep, copyText, refUrl, CSS, ID, KIND, TOOLS }
+module.exports = { apply, inject, agentRunsBelow, agentShown, STEP_TARGET, stepTarget, stepCopyActions, AgentsView, agentModel, agentModelText, agentCatalogOf, agentCatalogs, agentTreeCounts, agentBranchesToLoad, agentChatAddress, agentDurationText, agentTokenText, titleInset, graphFocus, GraphView, BoardView, StripView, useFill, Bar, stackRuns, graphLayout, boardRows, boardSegments, dockModel, segmentWidths, segmentRadius, segmentsFit: (w, n) => segmentWidths(w, n) !== undefined, halfFill, fillWidth, stripBarWidth, toolCardModel, cardBody, whenText, clockText, headerMeta, driftLine, showDrift, safeUrl, copyStep, copyText, refUrl, CSS, ID, KIND, TOOLS }

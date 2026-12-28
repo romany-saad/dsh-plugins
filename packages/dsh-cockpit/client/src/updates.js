@@ -15,6 +15,13 @@ export const UPDATES_CSS = [
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
   '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh span{font-size:12px;font-weight:400;color:var(--dshc-s)}',
   '.dshc-bs{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:-6px;font-size:12px;line-height:16px}.dshc-bs:empty{display:none}',
+  '.dshc-with{display:flex;align-items:center;gap:6px;margin:4px 0 0;font-size:12px;line-height:16px;font-weight:500;color:var(--dshc-s)}',
+  '.dshc-upst{display:inline-flex;align-items:center;gap:6px;height:26px;font-size:12px;color:var(--dshc-s);white-space:nowrap}',
+  '.dshc-upacts{display:flex;gap:6px}',
+  '.dshc-upnote{margin:0;padding:0 10px 10px;font-size:12px;line-height:16px;color:var(--dshc-warn)}',
+  '.dshc-up .dshc-cmd{margin:0 10px 10px}',
+  '.dshc-upm[data-claim]{padding:0;background:none;color:var(--dshc-s)}.dshc-upm[data-claim] *{font-size:12px;line-height:16px}',
+  '.dshc-up:focus{outline:2px solid var(--dshc-info);outline-offset:1px}',
   '.dshc-ups{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px}',
   '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
@@ -57,11 +64,16 @@ const MARKDOWN_LABELS = { code: { copyLabel: 'Copy', copiedLabel: 'Copied' } }
 
 /** A reply sent from Updates, read back from the message the agent got (replyPrompt in lib/updates.js); null for any other text. */
 export function parseReply(text) {
-  const m = /^My reply to update (U\d+) \("([^\n]*)"\):\n\n([^]*)\n\n\(Answer in that thread with board_updates, not in this chat\.\)$/.exec(text)
+  const m = /^My reply to update (U\d+) \("([^\n]*)"\):\n\n([^]*)\n\n\((?:Answer in that thread|Before this turn ends)[^\n]*\)$/.exec(text)
   return m ? { id: m[1], title: m[2], text: m[3] } : null
 }
-const replyOf = (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user' && event.data.content?.length === 1 && event.data.content[0].type === 'text'
-  ? parseReply(event.data.content[0].text) : null)
+/** Resolve on an ask, read back from claimPrompt in lib/updates.js. */
+export function parseClaim(text) {
+  const m = /^<system-reminder>\nThe user says update (U\d+) \("([^\n]*?)"\) is resolved\. /.exec(text)
+  return m ? { id: m[1], title: m[2], action: 'resolved' } : null
+}
+const userText = (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user' && event.data.content?.length === 1 && event.data.content[0].type === 'text' ? event.data.content[0].text : '')
+const replyOf = (event) => parseReply(userText(event))
 /** Claims those messages in the chat, as DSH's own question replies are claimed, so they draw as a card. */
 export const REPLY_NODE = 'cockpit-update-reply'
 export const replyDefinition = {
@@ -79,25 +91,44 @@ export const replyDefinition = {
   },
 }
 
-/** The signal of a resolved or reopened thread (signalMessage in lib/updates.js), drawn as one line in the chat. */
+/** A resolved or reopened thread (claimPrompt and signalMessage in lib/updates.js), drawn as one line in the chat. */
 export const SIGNAL_NODE = 'cockpit-update-signal'
+const signalOf = (event) => {
+  if (event.type !== 'user/message' || event.surfaceOp !== 'append') return null
+  const source = event.data.source
+  return source?.kind === SIGNAL_NODE ? { id: source.update, title: source.title, action: source.action } : parseClaim(userText(event))
+}
 export const signalDefinition = {
   ...replyDefinition,
   kind: SIGNAL_NODE,
-  match: (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === SIGNAL_NODE ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
-  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action }),
+  match: (event) => (signalOf(event) ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
+  start: (_context, { event }) => ({ seq: event.seq, time: event.time, ...signalOf(event) }),
   buildViewNode: (context) => {
     const node = replyDefinition.buildViewNode(context)
     return node && { ...node, kind: SIGNAL_NODE }
   },
 }
 
-/** The agent wrote last in an open thread. */
-export const threadWaits = (t) => t.state === 'open' && t.messages.length > 0 && t.messages[t.messages.length - 1].from === 'agent'
-export const openThreads = (data, sessionId) => (data && data.threads ? data.threads.filter((t) => t.state === 'open' && (sessionId === undefined || t.sessionId === sessionId)) : [])
-/** This session's threads first, then the ones waiting for the user, then the newest. */
+/** The user answered or resolved it, and the agent has not settled it yet. */
+export const withAgent = (t) => t.state === 'open' && Boolean(t.pending)
+/** On the user's list: open, and not with the agent. */
+export const threadWaits = (t) => t.state === 'open' && !t.pending
+/** Something the agent needs from the user, not only news. */
+export const isAsk = (t) => threadWaits(t) && !t.fyi
+export const openThreads = (data, sessionId) => (data && data.threads ? data.threads.filter((t) => threadWaits(t) && (sessionId === undefined || t.sessionId === sessionId)) : [])
+/** A host from before threads were handed over does not say which are with the agent: the ones the user wrote last in. */
+export const readView = (data) => (!data || data.handover || !Array.isArray(data.threads) ? data
+  : { ...data, threads: data.threads.map((t) => (t.state === 'open' && t.messages.length && t.messages[t.messages.length - 1].from === 'user' ? { ...t, pending: {} } : t)) })
+/** The open asks of a board's steps: Map of step to thread. */
+export const boardAsks = (data, board) => new Map((data && data.threads ? data.threads : []).filter((t) => t.state === 'open' && t.step !== undefined && t.board === board).map((t) => [t.step, t]))
+/** The board with each step whose ask is with the agent waiting on the agent, not on the user. */
+export function withAsks(board, asks) {
+  if (!board || !Array.isArray(board.tasks)) return board
+  return { ...board, tasks: board.tasks.map((t) => { const ask = asks.get(t.item); return ask && withAgent(ask) && t.waitingOn === 'user' ? { ...t, waitingOn: 'the agent (' + ask.id + ')' } : t }) }
+}
+/** This session's threads first, then what needs the user, then the newest. */
 export function orderThreads(threads, sessionId) {
-  const rank = (t) => (t.sessionId === sessionId ? 0 : 2) + (threadWaits(t) ? 0 : 1)
+  const rank = (t) => (t.sessionId === sessionId ? 0 : 2) + (isAsk(t) ? 0 : 1)
   return [...threads].sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt))
 }
 
@@ -113,8 +144,11 @@ export function groupByBoard(threads) {
 /** The conversations of a board: the ones DSH lists, without subagents, last updated first. */
 export const boardConversations = (ids, sessions) => (ids || []).filter((id) => sessions[id] && sessions[id].origin !== 'subagent').sort((a, b) => (sessions[b].updatedAt || 0) - (sessions[a].updatedAt || 0))
 
-export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
+export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CommandBox, warnIcon }) {
   const h = React.createElement
+  // The update a link asked for, until its card is drawn.
+  let wanted
+  const want = (id) => { wanted = id ? { id, at: Date.now() } : undefined }
   // One poll per session shown, shared by the tab and the strip above the message box.
   const feeds = new Map()
   function feed(sessionId) {
@@ -130,7 +164,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
           const res = await fetch(url + '?sessionId=' + encodeURIComponent(sessionId), { cache: 'no-store' })
           const body = await res.json()
           if (run !== f.run) return
-          publish(res.ok ? { data: body, error: body.error } : { data: f.state.data, error: body.error })
+          publish(res.ok ? { data: readView(body), error: body.error } : { data: f.state.data, error: body.error })
         } catch (error) {
           if (run !== f.run) return
           publish({ data: f.state.data, error: String(error.message || error) })
@@ -141,11 +175,16 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     f.act = async (body) => {
       const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, ...body }) })
       const answer = await res.json().catch(() => ({}))
+      // A refused answer brings the threads too: the one it was for says why.
+      const data = res.ok ? answer : answer.view
+      if (data) {
+        // Drop an answer already on its way: it may be older than this change.
+        f.run += 1
+        clearTimeout(f.timer)
+        publish({ data: readView(data) })
+        f.timer = setTimeout(load, pollMs)
+      }
       if (!res.ok) throw new Error(answer.error || 'HTTP ' + res.status)
-      // Drop an answer already on its way: it may be older than this change.
-      f.run += 1
-      publish({ data: answer })
-      f.timer = setTimeout(load, pollMs)
     }
     f.load = load
     feeds.set(sessionId, f)
@@ -200,27 +239,45 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     }
     const send = () => { if (draft.trim() && !busy) run({ action: 'reply', text: draft }, () => setDraft('')) }
     const open = t.state === 'open'
+    const mine = threadWaits(t)
+    const ref = React.useRef(null)
+    // A link to this update opened the list: show it.
+    React.useEffect(() => {
+      if (!wanted || wanted.id !== t.id || Date.now() - wanted.at > 5000 || !ref.current) return
+      wanted = undefined
+      ref.current.scrollIntoView({ block: 'center' })
+      ref.current.focus({ preventScroll: true })
+    })
+    const Dot = primitives() && primitives().StateDot
+    const button = (action, label, title) => h('button', { type: 'button', className: 'dshc-btn', disabled: busy, title, onClick: () => run({ action }) }, label)
     const cut = !older && t.messages.length > 4 ? t.messages.length - 3 : 0
-    return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': threadWaits(t) ? '' : undefined, 'aria-label': t.id + ' ' + t.title },
+    return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': withAgent(t) ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
       h('header', { className: 'dshc-uphd' },
         h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
-        h('button', { type: 'button', className: 'dshc-btn', disabled: busy, onClick: () => run({ action: open ? 'resolve' : 'reopen' }) }, open ? 'Resolve' : 'Reopen'),
+        !open ? button('reopen', 'Reopen')
+          : !mine ? h('span', { className: 'dshc-upst', role: 'status' }, Dot ? h(Dot, { state: 'ongoing', size: 12 }) : null, 'With the agent')
+          : h('span', { className: 'dshc-upacts' }, t.unreachable ? button('close', 'Close anyway', 'Close it for good: no agent will check it') : null,
+            t.fyi ? button('resolve', 'Got it') : button('resolve', 'Resolve', 'Tell the agent this is settled: it checks, then closes it')),
         h('span', { className: 'dshc-upmeta' },
           sessionTitle && !openSession ? h('span', null, sessionTitle) : null,
           sessionTitle && openSession ? h('button', { type: 'button', className: 'dshc-uplink', title: 'Open this session', onClick: openSession }, sessionTitle) : null,
           h('span', null, whenText(t.updatedAt, now)),
-          open ? (threadWaits(t) ? null : h('span', null, 'Your reply was sent')) : h('span', null, 'Resolved by ' + (t.resolvedBy === 'user' ? 'you' : 'the agent') + (t.reason ? ': ' + t.reason : '')))),
+          t.step !== undefined ? h('span', null, 'step ' + t.step) : null,
+          open ? null : h('span', null, 'Resolved by ' + (t.resolvedBy === 'user' ? 'you' : 'the agent') + (t.reason ? ': ' + t.reason : '')))),
       h('div', { className: 'dshc-upms' },
         cut ? h('button', { type: 'button', className: 'dshc-uplink dshc-upold', onClick: () => setOlder(true) }, 'Show ' + cut + ' earlier') : null,
-        t.messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
-          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.text)))),
-      open && threadWaits(t) && t.replies ? h('div', { className: 'dshc-upq' }, t.replies.map((r) => h('button', { key: r, type: 'button', className: 'dshc-btn', disabled: busy, 'data-suggested': r === t.suggested ? '' : undefined, onClick: () => run({ action: 'reply', text: r }) },
+        t.messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, 'data-claim': m.claim ? '' : undefined, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
+          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim ? 'You marked this as resolved' : m.text)))),
+      open && t.command ? h(CommandBox, { command: t.command, label: 'Copy command for ' + t.id }) : null,
+      mine && t.unreachable ? h('p', { className: 'dshc-upnote', role: 'alert' }, t.unreachable)
+        : mine && t.returned ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent stopped without answering this. You can send it again.') : null,
+      mine && t.replies ? h('div', { className: 'dshc-upq' }, t.replies.map((r) => h('button', { key: r, type: 'button', className: 'dshc-btn', disabled: busy, 'data-suggested': r === t.suggested ? '' : undefined, onClick: () => run({ action: 'reply', text: r }) },
         r, r === t.suggested ? h('small', null, 'suggested') : null))) : null,
       h('div', { className: 'dshc-upf' },
         h('textarea', { rows: 1, value: draft, placeholder: 'Reply…', 'aria-label': 'Reply to ' + t.id, onChange: (e) => setDraft(e.target.value),
           onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
         h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
-      error ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null)
+      error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null)
   }
 
   /** The threads of one session, or of every session (no sessionId), the open ones first. */
@@ -228,7 +285,9 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const [showDone, setShowDone] = React.useState(false)
     if (!data) return h('p', { className: 'dshc-msg', role: error ? 'alert' : undefined }, error ? 'Updates unavailable: ' + error : 'Loading updates…')
     const mine = data.threads.filter((t) => sessionId === undefined || t.sessionId === sessionId)
-    const open = orderThreads(mine.filter((t) => t.state === 'open'), sessionId)
+    const open = orderThreads(mine.filter(threadWaits), sessionId)
+    const handed = mine.filter(withAgent)
+    const Dot = primitives() && primitives().StateDot
     const done = mine.filter((t) => t.state !== 'open')
     const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
       openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
@@ -243,7 +302,9 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions in HQ ›')) : null,
       error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
       h('div', { className: 'dshc-ups' },
-        open.length ? cards(open) : h('p', { className: 'dshc-agnote' }, 'No open updates.'),
+        open.length ? cards(open) : h('p', { className: 'dshc-agnote' }, 'Nothing needs you.'),
+        handed.length ? h('h2', { key: 'with', className: 'dshc-with', 'data-with-agent-group': handed.length }, Dot ? h(Dot, { state: 'ongoing', size: 12 }) : null, 'With the agent ' + handed.length) : null,
+        handed.map(card),
         done.length ? h('button', { type: 'button', className: 'dshc-done-h', 'aria-expanded': showDone, onClick: () => setShowDone(!showDone) }, chevIcon(showDone), 'Resolved ' + done.length) : null,
         showDone ? cards(done) : null))
   }
@@ -260,7 +321,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h(UpdatesView, { data, error, act, now, titles, sessions, openSession }))
   }
 
-  /** The sidebar entry's count: threads waiting for the user, in every session. */
+  /** The sidebar entry's count: threads on the user's list, in every session. */
   function UpdatesBadge() {
     const { data } = useUpdates('')
     const n = data ? data.threads.filter(threadWaits).length : 0
@@ -285,16 +346,23 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('button', { type: 'button', title: 'Open Updates', onClick: openUpdates }, Icon ? h(Icon, { size: 14 }) : null, h('span', null, 'You ' + data.action + ' ' + data.id + ' · ' + data.title)))
   }
 
-  /** One line above the message box while the session is unattended or has open updates. */
+  /** One line above the message box while the session is unattended, needs the user or has news for them. */
   function UpdatesStrip({ data, sessionId, open }) {
     if (!data) return null
-    const n = openThreads(data, sessionId).length
+    const list = openThreads(data, sessionId)
+    const asks = orderThreads(list.filter((t) => !t.fyi), sessionId)
+    const n = list.length
     const on = data.unattended || data.unattendedAll
     if (!on && !n) return null
-    const words = [on ? 'Unattended: answers go to Updates' : '', n ? n + ' open update' + (n === 1 ? '' : 's') : ''].filter(Boolean).join(' · ')
+    const mode = on ? 'Unattended: answers go to Updates' : ''
+    const need = asks.length > 1 ? asks.length + ' updates need you' : asks.length ? 'Needs you:' : ''
+    const rest = asks.length === 1 ? ' ' + asks[0].title : asks.length ? '' : n ? n + ' open update' + (n === 1 ? '' : 's') : ''
+    const words = [mode, need + rest].filter(Boolean).join(' · ')
+    const go = () => open(asks.length ? asks[0].id : undefined)
     return h('div', { 'data-dsh-cockpit-dock': '', 'data-updates-strip': '' },
-      h('div', { className: 'dshc-strip', role: 'button', tabIndex: 0, 'aria-label': words + ' · Updates', onClick: open, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } } },
-        h('span', { className: 'dshc-focus dshc-trunc' }, words), h('span', { className: 'dshc-go' }, 'Updates ›')))
+      h('div', { className: 'dshc-strip', role: 'button', tabIndex: 0, title: words, 'aria-label': words + ' · Updates', 'data-kind': need ? 'needs you' : undefined, onClick: go, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } } },
+        need ? h('span', { className: 'dshc-ic' }, warnIcon()) : null,
+        h('span', { className: 'dshc-focus dshc-trunc' }, mode, mode && need + rest ? ' · ' : '', need ? h('span', { className: 'dshc-need' }, need) : null, rest), h('span', { className: 'dshc-go' }, 'Updates ›')))
   }
-  return { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine }
+  return { useUpdates, want, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine }
 }

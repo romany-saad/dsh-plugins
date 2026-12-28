@@ -14,14 +14,13 @@ test('needsYou: waitingOn user, any case and spacing, open tasks only', () => {
   assert.deepEqual(needsYou(tasks).map((x) => x.item), ['1', '4'])
 })
 
-test('legacy owner alias still matches user across row and strip models', () => {
+test('legacy owner alias still matches user in the row model', () => {
   for (const waitingOn of ['user', ' USER ', 'owner', ' Owner ']) {
     const task = t('1', 'waiting', 'Review', { waitingOn, nextAction: 'Review PR', readyCommand: 'review' })
     assert.deepEqual(needsYou([task]), [task])
     const row = boardRows({ tasks: [task] })[0]
     assert.equal(row.needsYou, true)
     assert.ok(!rowCells(row).detail.some((d) => d.key === 'Waiting on'))
-    assert.match(stripText(stripModel({ key: 'review', tasks: [task] })), /Needs you/)
   }
 })
 
@@ -248,9 +247,9 @@ test('rowCells: nextAction shows as written with no "Next:" label; others are la
   assert.deepEqual(c[1].detail.map((d) => d.key), ['Next'])
   assert.equal(c[2].line, 'Start when: after 0.1 ships')
   assert.equal(c[3].line, 'Reason: Because.')
-  assert.equal(c[4].line, undefined, 'a Needs you row keeps its ask in the card')
+  assert.equal(c[4].line, 'merge it')
   assert.equal(c[4].needsYou, true)
-  assert.equal(c[4].command, undefined, 'the card holds the command')
+  assert.equal(c[4].command, 'gh pr merge 5')
 })
 
 test('rowCells: marks by shape, dropped and done closed; reported tag and its note', () => {
@@ -329,7 +328,7 @@ test('driftState and driftWords: not run, failed, matches, differs', () => {
   assert.equal(driftWords(driftState(two, rows(two))), '2 differ')
 })
 
-test('stripModel: whole-board leaf counts, and the focus in order: needs you, blocked, in progress', () => {
+test('stripModel: whole-board leaf counts, and the focus in order: blocked, in progress', () => {
   const P = 'o/r#883'
   const tasks = [
     t('r', 'now', 'root', { issue: '#883' }),
@@ -351,12 +350,6 @@ test('stripModel: whole-board leaf counts, and the focus in order: needs you, bl
   assert.equal(stripModel(two).focus, '2 in progress: #885, #886')
   const idle = { ...board, tasks: [tasks[0], tasks[1], tasks[5]] }
   assert.equal(stripModel(idle).focus, undefined, 'the parent row itself is not a focus')
-  const owner = { ...board, tasks: tasks.map((x) => (x.item === '3' ? { ...x, waitingOn: 'user', nextAction: 'merge PR #902', readyCommand: 'gh pr merge 902' } : x)) }
-  const n = stripModel(owner)
-  assert.deepEqual([n.kind, n.item, n.command], ['needs you', '3', 'gh pr merge 902'])
-  assert.equal(stripText(n), '⚠ Needs you: merge PR #902 · Copy command · Board ›')
-  const noAction = { ...owner, tasks: owner.tasks.map((x) => (x.item === '3' ? { ...x, nextAction: undefined, readyCommand: undefined } : x)) }
-  assert.equal(stripText(stripModel(noAction)), '⚠ Needs you: o/r#886 b · Board ›', 'no action: the title, and no Copy')
 })
 test('stripModel includes a waiting standalone task outside a completed parent (#23)', () => {
   const tasks = [
