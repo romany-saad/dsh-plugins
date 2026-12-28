@@ -1384,8 +1384,7 @@ function useShowRow(useTabInfo, ready, root) {
 
 const NO_TITLES = {}
 /** Session titles by id, for the threads' links. */
-function useTitles(useSessions) {
-  const summaries = typeof useSessions === 'function' ? useSessions((st) => st.byId) || NO_TITLES : NO_TITLES
+function useTitles(summaries) {
   return React.useMemo(() => Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s && s.title])), [summaries])
 }
 
@@ -1394,8 +1393,9 @@ const UPDATES_PANEL = 'cockpit-updates'
 function UpdatesMain({ useSessions, openSession }) {
   useStyle()
   const now = useMinute()
-  const titles = useTitles(useSessions)
-  return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, openSession }))
+  const sessions = typeof useSessions === 'function' ? useSessions((st) => st.byId) || NO_TITLES : NO_TITLES
+  const titles = useTitles(sessions)
+  return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, sessions, openSession }))
 }
 function UpdateReplyNode({ node, openUpdates }) {
   useStyle()

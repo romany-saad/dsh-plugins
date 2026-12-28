@@ -122,13 +122,18 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
  */
-export function createUpdatesHandler(updates, deliver, boardOf = async () => undefined) {
+export function createUpdatesHandler(updates, deliver, bindings = async () => new Map()) {
   // A thread written before its session opened a board takes the one it has now.
   const view = async (sessionId) => {
     const v = updates.view(sessionId)
-    const now = new Map()
-    for (const t of v.threads) if (!t.board && !now.has(t.sessionId)) now.set(t.sessionId, await boardOf(t.sessionId))
-    return { ...v, byBoard: true, threads: v.threads.map((t) => ({ ...t, board: t.board ?? now.get(t.sessionId) })) }
+    const now = await bindings()
+    const threads = v.threads.map((t) => ({ ...t, board: t.board ?? now.get(t.sessionId) }))
+    // The sessions of each board shown: the ones that have it open, and the ones that wrote on it.
+    const boardSessions = {}
+    for (const { board } of threads) {
+      if (board && !boardSessions[board]) boardSessions[board] = [...new Set([...[...now].filter(([, key]) => key === board).map(([id]) => id), ...threads.filter((t) => t.board === board).map((t) => t.sessionId)])]
+    }
+    return { ...v, boardSessions, threads }
   }
   return async (request) => {
     if (request.method !== 'POST') return json(await view(param(request, 'sessionId')))
@@ -156,7 +161,8 @@ export function createUpdatesHandler(updates, deliver, boardOf = async () => und
 
 export function registerRoutes(ctx, { dataDir, config, updates, deliver }) {
   if (updates) {
-    const handle = createUpdatesHandler(updates, deliver, createStore({ dataDir }).readBinding)
+    const store = createStore({ dataDir })
+    const handle = createUpdatesHandler(updates, deliver, () => store.readBindings())
     ctx.connection.fetch.register({
       path: UPDATES_ROUTE,
       methods: ['GET', 'POST'],

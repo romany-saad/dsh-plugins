@@ -14,6 +14,7 @@ export const UPDATES_CSS = [
   '.dshc-global strong{display:block;font-weight:500}.dshc-global span{color:var(--dshc-s);font-size:12px;line-height:16px}',
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
   '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh span{font-size:12px;font-weight:400;color:var(--dshc-s)}',
+  '.dshc-bs{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:-6px;font-size:12px;line-height:16px}.dshc-bs:empty{display:none}',
   '.dshc-ups{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px}',
   '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
@@ -90,6 +91,9 @@ export function groupByBoard(threads) {
   groups.delete(undefined)
   return [...[...groups].map(([board, list]) => ({ board, threads: list })), ...(loose ? [{ board: undefined, threads: loose }] : [])]
 }
+
+/** The conversations of a board: the ones DSH lists, without subagents, last updated first. */
+export const boardConversations = (ids, sessions) => (ids || []).filter((id) => sessions[id] && sessions[id].origin !== 'subagent').sort((a, b) => (sessions[b].updatedAt || 0) - (sessions[a].updatedAt || 0))
 
 export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
   const h = React.createElement
@@ -202,7 +206,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
   }
 
   /** The threads of one session, or of every session (no sessionId), the open ones first. */
-  function UpdatesView({ data, error, act, sessionId, now, titles, openSession, openPage }) {
+  function UpdatesView({ data, error, act, sessionId, now, titles, sessions, openSession, openPage }) {
     const [showDone, setShowDone] = React.useState(false)
     if (!data) return h('p', { className: 'dshc-msg', role: error ? 'alert' : undefined }, error ? 'Updates unavailable: ' + error : 'Loading updates…')
     const mine = data.threads.filter((t) => sessionId === undefined || t.sessionId === sessionId)
@@ -211,9 +215,11 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
       openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
     // HQ groups by board; one session's list needs none.
-    const cards = (list) => (sessionId === undefined && data.byBoard
+    const cards = (list) => (sessionId === undefined && data.boardSessions
       ? groupByBoard(list).map((g) => h('section', { key: 'b:' + (g.board ?? ''), className: 'dshc-bgroup', 'data-board': g.board ?? '', 'aria-label': g.board ?? 'No board' },
-        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', h('span', null, g.threads.length)), g.threads.map(card)))
+        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', h('span', null, g.threads.length)),
+        g.board === undefined ? null : h('div', { className: 'dshc-bs' }, boardConversations(data.boardSessions[g.board], sessions).map((id) => h('button', { key: id, type: 'button', className: 'dshc-uplink', 'data-conversation': id, title: 'Open this conversation, last updated ' + whenText(new Date(sessions[id].updatedAt).toISOString(), now), onClick: () => openSession(id) }, titles[id] || 'Untitled session'))),
+        g.threads.map(card)))
       : list.map(card))
     return h('div', { 'data-updates': '' },
       openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions in HQ ›')) : null,
@@ -225,7 +231,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
   }
 
   /** The page behind the sidebar's HQ entry: the switch for all sessions, and every session's threads. */
-  function UpdatesPage({ now, titles, openSession }) {
+  function UpdatesPage({ now, titles, sessions, openSession }) {
     const { data, error, act } = useUpdates('')
     return h('div', { className: 'dshc-page', 'data-updates-page': '' },
       h('h1', null, 'HQ'),
@@ -233,7 +239,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
         h('div', null, h('strong', null, 'All sessions unattended'),
           h('span', null, data.unattendedAll ? 'On: every session writes its updates here instead of in its chat.' : 'Off: each session follows the switch on its own Board tab.')),
         h(Toggle, { bare: true, label: 'All sessions unattended', checked: data.unattendedAll, onChange: (on) => act({ action: 'unattended', all: true, on }) })) : null,
-      h(UpdatesView, { data, error, act, now, titles, openSession }))
+      h(UpdatesView, { data, error, act, now, titles, sessions, openSession }))
   }
 
   /** The sidebar entry's count: threads waiting for the user, in every session. */

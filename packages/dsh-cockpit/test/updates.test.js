@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
-import { groupByBoard, parseReply, replyDefinition } from '../client/src/updates.js'
+import { boardConversations, groupByBoard, parseReply, replyDefinition } from '../client/src/updates.js'
 import { createUpdatesHandler } from '../lib/route.js'
+import { createStore } from '../lib/store.js'
 import { exec, tempHome } from './helpers.mjs'
 
 const make = async (dataDir) => {
@@ -97,10 +98,27 @@ test('a thread keeps the board it was written on; an older one takes its session
   await tool(question, exec('b'))
   await tool(question, exec('a'))
   boards.a = 'other'
-  const get = createUpdatesHandler(updates, async () => {}, boardOf)
+  const get = createUpdatesHandler(updates, async () => {}, async () => new Map(Object.entries(boards).filter(([, key]) => key)))
   const read = async () => (await (await get(new Request('http://x/api/dsh-cockpit/updates'))).json()).threads
   assert.deepEqual((await read()).map((t) => [t.id, t.board]), [['U2', 'shop'], ['U1', undefined]])
   boards.b = 'late'
   assert.equal((await read())[1].board, 'late')
   assert.deepEqual(groupByBoard([{ id: 1 }, { id: 2, board: 'x' }, { id: 3, board: 'y' }, { id: 4, board: 'x' }]).map((g) => [g.board, g.threads.map((t) => t.id)]), [['x', [2, 4]], ['y', [3]], [undefined, [1]]])
+})
+
+test('a board lists the sessions that have it open or wrote on it, last updated first, without subagents or unlisted ones', async () => {
+  const { dataDir, updates } = await make()
+  const store = createStore({ dataDir })
+  assert.equal((await store.readBindings()).size, 0, 'no folder yet')
+  await store.writeBinding('a', 'shop')
+  assert.deepEqual([...await store.readBindings()], [['a', 'shop']])
+  await createUpdatesTool(updates, store.readBinding)(question, exec('a'))
+  await new Promise((done) => setTimeout(done, 20))
+  await store.writeBinding('a', 'other')
+  await store.writeBinding('c', 'shop')
+  const get = createUpdatesHandler(updates, async () => {}, () => store.readBindings())
+  const view = await (await get(new Request('http://x/api/dsh-cockpit/updates'))).json()
+  assert.deepEqual(view.boardSessions, { shop: ['c', 'a'] })
+  const sessions = { a: { updatedAt: 9 }, c: { updatedAt: 5 }, d: { updatedAt: 7, origin: 'subagent' } }
+  assert.deepEqual(boardConversations(['c', 'a', 'd', 'gone'], sessions), ['a', 'c'])
 })
