@@ -265,10 +265,10 @@ export const replyPrompt = (t, value) => 'My reply to update ' + t.id + ' ("' + 
   '\n\n(Before this turn ends, settle it there with board_updates: resolve it if this answers it, or reply if something is missing. ' +
   (t.step === undefined ? '' : 'This is my message ' + wordsOf(t).length + ' there: resolving keeps it on step ' + t.step + ' as a limit, unless keep names others of mine, or [] for none. ') + 'Do not answer in this chat.)'
 
-export const UNATTENDED = 'UNATTENDED MODE IS ON for this session: nobody is reading this chat. ' +
-  'Put everything the user needs to know in an update (board_updates), including answers to messages the user writes in this chat. ' +
-  'Write no explanations, summaries or questions as chat text; end the turn with at most one short line naming the updates you wrote, such as "Posted U12." ' +
-  'Do not stop to wait for the user and do not use a question popup: ask in an update with quick replies and the step that needs the answer, then go on. ' +
+export const UNATTENDED = 'UNATTENDED MODE IS ON for this session: the user is usually not reading this chat. Put what they need to know in an update (board_updates), and write at most one short line of chat text naming it, such as "Posted U12." ' +
+  'Exception, for one turn: when the user typed a message in this chat that asks something or plainly expects a reply, answer it in the chat as usual, and do not repeat the answer in an update. The result of work it starts, and news it did not ask about, still go in an update. ' +
+  'Replies and Resolve from Updates are not typed here: answer them in their thread. Nor are subagent reports, scheduled prompts, signals and goal continuations. ' +
+  'Do not stop to wait for the user and do not use a question popup: ask in an update with quick replies and the step that needs the answer, then go on; only a question no step waits on may go in such a chat answer instead. ' +
   'If your suggested answer is easy to undo, go ahead with it and say so in the thread. If it is hard to undo, leave that piece and do other work that does not depend on it. ' +
   'The mode stays on until the user turns it off; a message from the user does not end it.'
 
@@ -334,7 +334,7 @@ export const UPDATES = 'Updates are threads the user reads on the Board tab, oft
   'When unattended mode is off, answer in the chat as usual; use updates for asks a step waits on and for threads already open. A subagent does not write updates: it reports to its parent.'
 
 export const UPDATES_SPEC = {
-  description: 'Threads for the user on the Board tab, for when nobody reads the chat. Works with or without an open board. Actions:\n' +
+  description: 'Threads for the user on the Board tab, to read later without having followed the chat. Works with or without an open board. Actions:\n' +
     '- post: title and text; opens a thread and returns its id. For an ask: optional replies (quick answers the user clicks), suggested, command, and step, which marks that board step as waiting on the user. For news that needs nothing back: fyi: true.\n' +
     '- reply: id and text; writes in one of this session\'s threads, and reopens it if it was resolved. Optional title, replies, suggested, command, fyi; resolve: true closes it with this message.\n' +
     '- resolve: id and reason (one line). For an ask linked to a step, the step stops waiting and keeps the user\'s own words as decisions (keep); status is its next status.\n' +

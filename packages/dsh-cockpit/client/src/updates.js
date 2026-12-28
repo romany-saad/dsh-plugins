@@ -213,7 +213,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board tabs' }, pick('tasks', 'Tasks'),
         pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null])),
       h(Toggle, { label: 'Unattended', checked: all || Boolean(data && data.unattended), disabled: !data || all,
-        title: all ? 'On for all sessions: turn that off in HQ' : 'Nobody is reading this chat: the agent writes to Updates instead',
+        title: all ? 'On for all sessions: turn that off in HQ' : 'For when you are not following this chat: the agent\'s news and questions go to Updates. What you ask in the chat is answered in the chat.',
         onChange: (on) => act({ action: 'unattended', on }) }))
   }
 
@@ -306,7 +306,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('h1', null, 'HQ'),
       data ? h('section', { className: 'dshc-global', 'aria-label': 'Unattended' },
         h('div', null, h('strong', null, 'All sessions unattended'),
-          h('span', null, data.unattendedAll ? 'On: every session writes its updates here instead of in its chat.' : 'Off: each session follows the switch on its own Board tab.')),
+          h('span', null, data.unattendedAll ? 'On: the agents\' news and questions come here. What you ask in a chat is answered in that chat.' : 'Off: each session follows the switch on its own Board tab.')),
         h(Toggle, { bare: true, label: 'All sessions unattended', checked: data.unattendedAll, onChange: (on) => act({ action: 'unattended', all: true, on }) })) : null,
       h(UpdatesView, { data, error, act, now, titles, sessions, openSession }))
   }
@@ -344,7 +344,8 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const n = list.length
     const on = data.unattended || data.unattendedAll
     if (!on && !n) return null
-    const mode = on ? 'Unattended: answers go to Updates' : ''
+    // Short beside what needs the user, which a narrow strip would otherwise cut off.
+    const mode = !on ? '' : n ? 'Unattended' : 'Unattended: the agent\'s news and questions go to Updates'
     const need = asks.length > 1 ? asks.length + ' updates need you' : asks.length ? 'Needs you:' : ''
     const rest = asks.length === 1 ? ' ' + asks[0].title : asks.length ? '' : n ? n + ' open update' + (n === 1 ? '' : 's') : ''
     const words = [mode, need + rest].filter(Boolean).join(' · ')

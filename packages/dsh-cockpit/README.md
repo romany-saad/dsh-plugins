@@ -104,7 +104,7 @@ When an ask of a step is settled, the answer that later work must respect stays 
 
 ### Unattended
 
-Turn on **Unattended** at the top of the Board tab when you will not read the chat. The agent then writes what you need to know in updates, does not stop to wait for you, and goes ahead with its own suggestion when that is easy to undo. It stays on until you turn it off.
+Turn on **Unattended** at the top of the Board tab when you will not follow the chat. The agent then puts news, results and its questions in updates, does not stop to wait for you, and goes ahead with its own suggestion when that is easy to undo. When you ask something in the chat, you still get the answer there. The mode stays on until you turn it off.
 
 ### HQ
 

@@ -54,6 +54,7 @@ test('unattended: per session, and all sessions on top without losing each choic
   await updates.setUnattended({ sessionId: 'a', on: true })
   assert.deepEqual([updates.isUnattended('a'), updates.isUnattended('b')], [true, false])
   assert.ok(updatesContext(updates, 'a').startsWith(UNATTENDED))
+  assert.match(UNATTENDED, /typed a message in this chat that asks something[^]*answer it in the chat[^]*from Updates are not typed here: answer them in their thread[^]*does not end it/)
   await updates.setUnattended({ all: true, on: true })
   assert.equal(updates.isUnattended('b'), true)
   await updates.setUnattended({ all: true, on: false })

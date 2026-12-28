@@ -343,6 +343,8 @@ test('the strip names what needs the user from open asks only; an older host\'s 
   assert.equal(strip([t('U1'), t('U3')])[0], '2 updates need youUpdates ›')
   assert.equal(strip([t('U2', { fyi: true }), t('U4', { pending: {} })])[0], '1 open updateUpdates ›')
   assert.equal(strip([t('U4', { pending: {} })])[0], '')
+  assert.equal(strip([t('U1')], { unattended: true })[0], 'Unattended · Needs you: TU1Updates ›')
+  assert.equal(strip([], { unattended: true })[0], 'Unattended: the agent\'s news and questions go to Updates' + 'Updates ›')
   const old = readView({ threads: [t('U1', { messages: [{ from: 'agent', text: 'x' }, { from: 'user', text: 'y' }] }), t('U2')] })
   assert.deepEqual(old.threads.map(withAgent), [true, false])
   assert.doesNotThrow(() => draw(old))
