@@ -115,7 +115,7 @@ test('the bundle registers the Board tab, the five tool cards and the strip; mat
   assert.equal(calls.tabs[0].title(), 'Board', 'still "Board" in 0.1')
   assert.deepEqual(calls.slots.map((s) => [s.entry.name, s.entry.key ?? s.entry.id]), [
     ['sidebar.right.pane.tab', '@rs-dsh/dsh-cockpit'],
-    ['tool.call.toolview', 'board_open'], ['tool.call.toolview', 'board_read'], ['tool.call.toolview', 'board_add'], ['tool.call.toolview', 'board_update'], ['tool.call.toolview', 'board_inbox'], ['tool.call.toolview', 'board_process'],
+    ['tool.call.toolview', 'board_open'], ['tool.call.toolview', 'board_read'], ['tool.call.toolview', 'board_add'], ['tool.call.toolview', 'board_update'], ['tool.call.toolview', 'board_inbox'], ['tool.call.toolview', 'board_process'], ['tool.call.toolview', 'board_updates'],
     ['conversation.input.dock', 'dsh-cockpit-progress'],
   ])
   const tabProps = calls.slots[0].entry.inject('s1')
@@ -128,7 +128,7 @@ test('the bundle registers the Board tab, the five tool cards and the strip; mat
   assert.equal(JSON.stringify(calls.sessions), JSON.stringify([address]))
   assert.equal(JSON.stringify(calls.aside), JSON.stringify([['dsh-resource://subagentchat/session/a?parent=root&mode=continuable', { kind: 'subagentchat', preferNewPane: true }]]))
   assert.equal(JSON.stringify(calls.refresh), '["a"]')
-  const dock = calls.slots[7].entry
+  const dock = calls.slots[8].entry
   assert.equal(dock.order, 30, 'after the Todo, Goal and Queue docks')
   const props = dock.inject('s1')
   assert.equal(props.sessionId, 's1')
@@ -644,7 +644,9 @@ test('the strip hides without a bound board that parsed', () => {
   const { exports } = load()
   for (const view of [undefined, { key: null, boards: ['a'] }, { key: 'k', error: 'no such board' }]) assert.equal(exports.dockModel(view), undefined)
   const dock = register(exports).slots.find((s) => s.entry.name === 'conversation.input.dock')
-  assert.equal(dock.Component({ sessionId: 's' }), null, 'nothing while the first poll runs')
+  const strips = dock.Component({ sessionId: 's' }).children
+  assert.equal(strips[1], null, 'no board strip while the first poll runs')
+  assert.equal(strips[0].type(strips[0].props), null, 'and no updates strip')
 })
 
 // ---- The chat cards ----

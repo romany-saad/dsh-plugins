@@ -9,10 +9,10 @@ import { exec, tempHome } from './helpers.mjs'
 
 process.env.DSH_HOME = await tempHome()
 
-test('apply registers the six tools through ctx.inject([\'tools\']); disposing the plugin removes them', async () => {
+test('apply registers the seven tools through ctx.inject([\'tools\']); disposing the plugin removes them', async () => {
   const { ctx, tools } = createHost()
   const fork = await load(ctx, plugin, {})
-  assert.deepEqual([...tools.keys()], ['board_open', 'board_read', 'board_add', 'board_update', 'board_inbox', 'board_process'])
+  assert.deepEqual([...tools.keys()], ['board_updates', 'board_open', 'board_read', 'board_add', 'board_update', 'board_inbox', 'board_process'])
   await fork.dispose()
   assert.equal(tools.size, 0)
 })

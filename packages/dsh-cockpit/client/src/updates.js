@@ -1,0 +1,189 @@
+// The Updates half of the Board tab: threads the agent writes for a user who
+// is not following the chat, with quick replies, and the Unattended switch.
+// An import-free module (client/build.mjs inlines it); React and the host's
+// components come in through makeUpdates.
+export const UPDATES_CSS = [
+  '.dshc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
+  '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
+  '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
+  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}',
+  '.dshc-uptools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 12px 0}',
+  '.dshc-ups{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px}',
+  '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
+  '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
+  '.dshc-uphd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:8px 8px 8px 10px;background:var(--dshc-l1);border-bottom:1px solid var(--dshc-border)}',
+  '.dshc-upt{font-weight:500;overflow-wrap:anywhere}',
+  '.dshc-upid{color:var(--dshc-s);font-weight:400;margin-right:6px}',
+  '.dshc-upmeta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 6px;font-size:12px;line-height:16px;color:var(--dshc-s)}',
+  '.dshc-uplink{padding:0;border:0;background:none;font:inherit;color:var(--dshc-s);text-decoration:underline;cursor:pointer;text-align:left}',
+  '.dshc-upms{display:flex;flex-direction:column;gap:10px;padding:10px}',
+  '.dshc-upm{--dsh-content-font-size:13px;--dsh-content-font-size-secondary:12px;overflow-wrap:anywhere;font-size:13px;line-height:20px}.dshc-uptext{white-space:pre-wrap}',
+  '.dshc-upm[data-from=user]{align-self:flex-end;max-width:85%;padding:6px 10px;border-radius:var(--dsw-radius-md,8px);background:var(--dshc-l2)}',
+  '.dshc-upm *{font-size:13px;line-height:20px}.dshc-upm code,.dshc-upm code *{font-size:12px}',
+  '[data-updates-strip] .dshc-go{height:auto;line-height:16px;padding:0 6px}',
+  '.dshc-upold{align-self:flex-start}',
+  '.dshc-upq{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px}',
+  '.dshc-upq .dshc-btn{height:auto;min-height:26px;padding:4px 10px;white-space:normal;text-align:left;line-height:16px}',
+  '.dshc-upq .dshc-btn[data-suggested]{border-color:var(--dshc-info)}',
+  '.dshc-upq small{font-size:11px;font-weight:400;color:var(--dshc-s)}',
+  '.dshc-upf{display:flex;align-items:flex-end;gap:6px;padding:0 10px 10px}',
+  '.dshc-upf textarea{flex:1 1 auto;min-width:0;min-height:28px;max-height:160px;resize:none;field-sizing:content;padding:4px 8px;border-radius:var(--dsw-radius-sm,6px);border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));background:var(--dshc-l0);color:var(--dshc-p);font:inherit;font-size:13px;line-height:18px}',
+  '.dshc-upf .dshc-btn{height:28px}',
+  '.dshc-btn:disabled{opacity:.5;cursor:default}',
+  '.dshc-uperr{margin:0;padding:0 10px 10px;font-size:12px;line-height:16px;color:var(--dshc-err)}',
+  '.dshc-done-h{display:flex;align-items:center;gap:4px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;font-weight:500;color:var(--dshc-s);cursor:pointer}',
+].join('\n')
+
+const MARKDOWN_LABELS = { code: { copyLabel: 'Copy', copiedLabel: 'Copied' } }
+
+/** The agent wrote last in an open thread. */
+export const threadWaits = (t) => t.state === 'open' && t.messages.length > 0 && t.messages[t.messages.length - 1].from === 'agent'
+export const openThreads = (data, sessionId) => (data && data.threads ? data.threads.filter((t) => t.state === 'open' && (sessionId === undefined || t.sessionId === sessionId)) : [])
+/** This session's threads first, then the ones waiting for the user, then the newest. */
+export function orderThreads(threads, sessionId) {
+  const rank = (t) => (t.sessionId === sessionId ? 0 : 2) + (threadWaits(t) ? 0 : 1)
+  return [...threads].sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
+  const h = React.createElement
+  // One poll per session shown, shared by the tab and the strip above the message box.
+  const feeds = new Map()
+  function feed(sessionId) {
+    let f = feeds.get(sessionId)
+    if (f) return f
+    f = { state: {}, subs: new Set(), run: 0 }
+    const publish = (state) => { f.state = state; for (const fn of f.subs) fn(state) }
+    const load = async () => {
+      const run = ++f.run
+      clearTimeout(f.timer)
+      if (!(typeof document !== 'undefined' && document.hidden)) {
+        try {
+          const res = await fetch(url + '?sessionId=' + encodeURIComponent(sessionId), { cache: 'no-store' })
+          const body = await res.json()
+          if (run !== f.run) return
+          publish(res.ok ? { data: body, error: body.error } : { data: f.state.data, error: body.error })
+        } catch (error) {
+          if (run !== f.run) return
+          publish({ data: f.state.data, error: String(error.message || error) })
+        }
+      }
+      if (f.subs.size && run === f.run) f.timer = setTimeout(load, pollMs)
+    }
+    f.act = async (body) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, ...body }) })
+      const answer = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(answer.error || 'HTTP ' + res.status)
+      // Drop an answer already on its way: it may be older than this change.
+      f.run += 1
+      publish({ data: answer })
+      f.timer = setTimeout(load, pollMs)
+    }
+    f.load = load
+    feeds.set(sessionId, f)
+    return f
+  }
+  function useUpdates(sessionId) {
+    const f = feed(sessionId)
+    const [, draw] = React.useState(0)
+    React.useEffect(() => {
+      const fn = () => draw((n) => n + 1)
+      f.subs.add(fn)
+      if (f.subs.size === 1) f.load()
+      else fn()
+      return () => { f.subs.delete(fn); if (!f.subs.size) { f.run += 1; clearTimeout(f.timer) } }
+    }, [sessionId])
+    return { ...f.state, act: f.act }
+  }
+
+  function Toggle({ label, checked, disabled, title, onChange }) {
+    const [error, setError] = React.useState('')
+    const change = (on) => { setError(''); Promise.resolve(onChange(on)).catch((e) => setError(e.message)) }
+    const Switch = primitives() && primitives().Switch
+    return h('label', { className: 'dshc-switch', 'data-on': checked ? '' : undefined, title: error || title },
+      label, error ? h('span', { className: 'dshc-err', role: 'alert' }, 'not saved') : null,
+      Switch ? h(Switch, { checked, label, disabled, onChange: change })
+        : h('input', { type: 'checkbox', role: 'switch', checked, disabled, 'aria-label': label, onChange: (e) => change(e.target.checked) }))
+  }
+
+  /** Tasks | Updates, and this session's Unattended switch. */
+  function TopBar({ tab, setTab, data, sessionId, act }) {
+    const n = openThreads(data, sessionId).length
+    const all = Boolean(data && data.unattendedAll)
+    const pick = (value, label) => h('button', { type: 'button', 'aria-pressed': tab === value, 'data-board-tab': value, onClick: () => setTab(value) }, label)
+    return h('div', { className: 'dshc-top' },
+      h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board tabs' }, pick('tasks', 'Tasks'),
+        pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null])),
+      h(Toggle, { label: 'Unattended', checked: all || Boolean(data && data.unattended), disabled: !data || all,
+        title: all ? 'On for all sessions: turn that off under Updates' : 'Nobody is reading this chat: the agent writes to Updates instead',
+        onChange: (on) => act({ action: 'unattended', on }) }))
+  }
+
+  function Thread({ t, now, act, sessionTitle, openSession }) {
+    const [draft, setDraft] = React.useState('')
+    const [busy, setBusy] = React.useState(false)
+    const [error, setError] = React.useState('')
+    const [older, setOlder] = React.useState(false)
+    const run = async (body, done) => {
+      setBusy(true)
+      setError('')
+      try { await act({ id: t.id, ...body }); if (done) done() } catch (e) { setError(e.message) }
+      setBusy(false)
+    }
+    const send = () => { if (draft.trim() && !busy) run({ action: 'reply', text: draft }, () => setDraft('')) }
+    const open = t.state === 'open'
+    const cut = !older && t.messages.length > 4 ? t.messages.length - 3 : 0
+    return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': threadWaits(t) ? '' : undefined, 'aria-label': t.id + ' ' + t.title },
+      h('header', { className: 'dshc-uphd' },
+        h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
+        h('button', { type: 'button', className: 'dshc-btn', disabled: busy, onClick: () => run({ action: open ? 'resolve' : 'reopen' }) }, open ? 'Resolve' : 'Reopen'),
+        h('span', { className: 'dshc-upmeta' },
+          sessionTitle ? h('button', { type: 'button', className: 'dshc-uplink', title: 'Open this session', onClick: openSession }, sessionTitle) : null,
+          h('span', null, whenText(t.updatedAt, now)),
+          open ? (threadWaits(t) ? null : h('span', null, 'Your reply was sent')) : h('span', null, 'Resolved by ' + (t.resolvedBy === 'user' ? 'you' : 'the agent') + (t.reason ? ': ' + t.reason : '')))),
+      h('div', { className: 'dshc-upms' },
+        cut ? h('button', { type: 'button', className: 'dshc-uplink dshc-upold', onClick: () => setOlder(true) }, 'Show ' + cut + ' earlier') : null,
+        t.messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
+          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.text)))),
+      open && threadWaits(t) && t.replies ? h('div', { className: 'dshc-upq' }, t.replies.map((r) => h('button', { key: r, type: 'button', className: 'dshc-btn', disabled: busy, 'data-suggested': r === t.suggested ? '' : undefined, onClick: () => run({ action: 'reply', text: r }) },
+        r, r === t.suggested ? h('small', null, 'suggested') : null))) : null,
+      h('div', { className: 'dshc-upf' },
+        h('textarea', { rows: 1, value: draft, placeholder: 'Reply…', 'aria-label': 'Reply to ' + t.id, onChange: (e) => setDraft(e.target.value),
+          onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
+        h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
+      error ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null)
+  }
+
+  function UpdatesView({ data, error, act, sessionId, now, titles, openSession }) {
+    const [scope, setScope] = React.useState('session')
+    const [showDone, setShowDone] = React.useState(false)
+    if (!data) return h('p', { className: 'dshc-msg', role: error ? 'alert' : undefined }, error ? 'Updates unavailable: ' + error : 'Loading updates…')
+    const mine = data.threads.filter((t) => scope === 'all' || t.sessionId === sessionId)
+    const open = orderThreads(mine.filter((t) => t.state === 'open'), sessionId)
+    const done = mine.filter((t) => t.state !== 'open')
+    const pick = (value, label) => h('button', { type: 'button', 'aria-pressed': scope === value, 'data-updates-scope': value, onClick: () => setScope(value) }, label)
+    const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: scope === 'all' ? (t.sessionId === sessionId ? 'This session' : titles[t.sessionId] || 'Another session') : undefined, openSession: () => openSession && openSession(t.sessionId) })
+    return h('div', { 'data-updates': '' },
+      h('div', { className: 'dshc-uptools' },
+        h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Show updates of' }, pick('session', 'This session'), pick('all', 'All sessions')),
+        h(Toggle, { label: 'All sessions unattended', checked: data.unattendedAll, title: 'Overrides the switch of every session while it is on', onChange: (on) => act({ action: 'unattended', all: true, on }) })),
+      error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
+      h('div', { className: 'dshc-ups' },
+        open.length ? open.map(card) : h('p', { className: 'dshc-agnote' }, 'No open updates.'),
+        done.length ? h('button', { type: 'button', className: 'dshc-done-h', 'aria-expanded': showDone, onClick: () => setShowDone(!showDone) }, chevIcon(showDone), 'Resolved ' + done.length) : null,
+        showDone ? done.map(card) : null))
+  }
+
+  /** One line above the message box while the session is unattended or has open updates. */
+  function UpdatesStrip({ data, sessionId, open }) {
+    if (!data) return null
+    const n = openThreads(data, sessionId).length
+    const on = data.unattended || data.unattendedAll
+    if (!on && !n) return null
+    const words = [on ? 'Unattended: answers go to Updates' : '', n ? n + ' open update' + (n === 1 ? '' : 's') : ''].filter(Boolean).join(' · ')
+    return h('div', { 'data-dsh-cockpit-dock': '', 'data-updates-strip': '' },
+      h('div', { className: 'dshc-strip', role: 'button', tabIndex: 0, 'aria-label': words + ' · Updates', onClick: open, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } } },
+        h('span', { className: 'dshc-focus dshc-trunc' }, words), h('span', { className: 'dshc-go' }, 'Updates ›')))
+  }
+  return { useUpdates, TopBar, UpdatesView, UpdatesStrip }
+}

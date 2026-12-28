@@ -9,7 +9,7 @@ const MAX = 48
 const clip = (s) => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > MAX ? t.slice(0, MAX - 1) + '…' : t }
 const quote = (s) => '"' + clip(s) + '"'
 // board_open may create a board, set its parent and write the session binding.
-const KIND = { board_open: 'edit', board_read: 'read', board_add: 'edit', board_update: 'edit', board_inbox: 'edit', board_process: 'edit' }
+const KIND = { board_open: 'edit', board_read: 'read', board_add: 'edit', board_update: 'edit', board_inbox: 'edit', board_process: 'edit', board_updates: 'edit' }
 
 const itemsText = (item) => (Array.isArray(item) ? item.join(', ') : String(item))
 
@@ -35,6 +35,14 @@ function inboxTitle(args, id) {
   const which = args.id === undefined ? '' : ' ' + itemsText(args.id)
   if (args.action === 'update') return 'inbox: update' + which + (typeof args.text === 'string' ? ' ' + quote(args.text) : args.note === null ? ': clear note' : ': note')
   return 'inbox: ' + String(args.action ?? '') + which
+}
+
+/** "update U3: post "Should old links…"", "update U3: reply · resolved". */
+function updatesTitle(args, thread) {
+  const id = thread?.id ?? args.id
+  const head = 'update' + (id ? ' ' + id : 's') + ': ' + String(args.action ?? '')
+  const title = thread?.title ?? args.title
+  return head + (title ? ' ' + quote(title) : '') + (args.action === 'reply' && args.resolve === true ? ' · resolved' : '')
 }
 
 function updateTitle(args) {
@@ -63,6 +71,7 @@ export function callTitle(name, args = {}) {
     case 'board_add': return addTitle(args.item, args)
     case 'board_update': return updateTitle(args) + (Array.isArray(args.refines) && args.refines.length ? ' · from ' + args.refines.join(', ') : '')
     case 'board_inbox': return inboxTitle(args)
+    case 'board_updates': return updatesTitle(args)
     case 'board_process': return args.action === 'adopt' ? 'process: adopt' + (args.revision ? ' rev ' + args.revision : '') : 'process: ' + (args.action ?? 'read')
     default: return name
   }
@@ -76,6 +85,7 @@ export function resultTitle(name, args = {}, value) {
     case 'board_read': return ['read ' + value.board.key, ...readFilters(args)].join(' · ')
     case 'board_add': return addTitle(value.task.item, { ...args, status: value.task.status })
     case 'board_inbox': return inboxTitle(args, args.action === 'add' ? value.items?.[0]?.id : undefined) + (value.opened ? ' · opened ' + value.opened.key : '')
+    case 'board_updates': return updatesTitle(args, value.thread)
     case 'board_process': return args.action === 'adopt' ? 'process: adopt · ' + value.count + ' items' : 'process: ' + (args.action ?? 'read') + (value.map?.revision ? ' · rev ' + value.map.revision : value.proposal?.next?.revision ? ' · rev ' + value.proposal.next.revision : '')
     default: return undefined
   }

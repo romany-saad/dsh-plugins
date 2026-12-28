@@ -10,6 +10,7 @@ import { problems, waitsOnUser } from './lib/rows.js'
 import { presentation } from './lib/present.js'
 import { registerRoutes } from './lib/route.js'
 import { createStore } from './lib/store.js'
+import { UPDATES, createUpdates, createUpdatesTool, replyPrompt, updatesContext } from './lib/updates.js'
 import { RESULT_SPEC, TOOL_SPECS, createBoardTools } from './lib/tools.js'
 
 export const name = 'dsh-cockpit'
@@ -46,8 +47,25 @@ export function apply(ctx, rawConfig) {
   // $DSH_HOME/data/dsh-cockpit, with the home resolved as the rest of DSH does.
   const dataDir = dshHomePath('data', 'dsh-cockpit')
   // The read routes, owner-only on the host connection (lib/route.js).
-  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config }))
+  const updates = config.tools.enabled ? createUpdates({ dataDir }) : undefined
+  // A reply on the Updates tab reaches the session that wrote the thread, open or not:
+  // the running turn takes it at its next step, an idle session starts a turn.
+  let sessionController
+  ctx.inject(['sessionController'], (c) => {
+    sessionController = c.sessionController
+    c.effect(() => () => { sessionController = undefined })
+  })
+  const deliver = async (thread, text, messageId) => {
+    if (!sessionController) throw new Error('this DSH has no session controller')
+    await sessionController.prompt({
+      requestId: messageId, sessionId: thread.sessionId, mode: 'steer',
+      content: [{ type: 'text', text: replyPrompt(thread, text) }],
+    }, new AbortController().signal)
+  }
+  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, updates, deliver }))
   if (!config.tools.enabled) return
+  // Subagents report to their parent: they get no updates context.
+  const subagents = new Set()
   const store = createStore({ dataDir })
 
   // Active restrictions on todo_write per session (#29)
@@ -117,6 +135,7 @@ export function apply(ctx, rawConfig) {
   ctx.on('agent/created', async ({ agent }) => {
     if (!agent?.session?.id) return
     const sid = agent.session.id
+    if (agent.session.header?.origin === 'subagent') subagents.add(sid)
     const boundKey = await store.readBinding(sid).catch(() => undefined)
     if (boundKey) {
       if (config.replaces.todo && agent.session.parent === undefined) restrictTodo(agent)
@@ -134,7 +153,7 @@ export function apply(ctx, rawConfig) {
     onBoardChange: updateSessionBoard,
   })
   ctx.inject(['tools'], (toolsCtx) => {
-    for (const definition of createDefinitions(bodies)) toolsCtx.tools.register(definition)
+    for (const definition of createDefinitions({ ...bodies, board_updates: createUpdatesTool(updates) })) toolsCtx.tools.register(definition)
   })
   ctx.inject(['tools', 'systemPrompt'], (promptCtx) => {
     promptCtx.systemPrompt.section({
@@ -149,6 +168,14 @@ export function apply(ctx, rawConfig) {
         if (!sid) return ''
         const board = sessionBoards.get(sid)
         return board ? formatBoardContext(board) : ''
+      },
+    })
+    // What the user has and has not seen, and the unattended mode: read from memory at every assembly.
+    promptCtx.systemPrompt.context({
+      name: 'rs-dsh:cockpit-updates', order: 126, interpolate: false,
+      text: (assembleContext) => {
+        const sid = assembleContext?.scope?.id ?? assembleContext?.scope
+        return typeof sid === 'string' && !subagents.has(sid) ? updatesContext(updates, sid) : ''
       },
     })
     promptCtx.on('system-prompt/assemble', async (_assembly, assembleCtx, next) => {
@@ -243,5 +270,5 @@ export const UPKEEP = 'When this session is using a Cockpit board, keep it curre
 
 /** The prompt section: the planning rule (planning.enabled), the Inbox rule, then the upkeep rules. */
 export function guidance({ planning = true } = {}) {
-  return planning ? [PLANNING, INBOX, UPKEEP].join('\n\n') : INBOX + '\n\n' + UPKEEP + ' Do not create or open a board solely because of this guidance, except for an Inbox item.'
+  return planning ? [PLANNING, INBOX, UPKEEP, UPDATES].join('\n\n') : INBOX + '\n\n' + UPDATES + '\n\n' + UPKEEP + ' Do not create or open a board solely because of this guidance, except for an Inbox item.'
 }

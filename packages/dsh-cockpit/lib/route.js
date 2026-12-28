@@ -3,12 +3,16 @@
 // answers 403 to any Peer that is not the owner before a route runs, and sits
 // behind the launch-token cookie and the Host/Origin checks. The raw web
 // server has none of that, so nothing here registers on it. GET and HEAD only.
+import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { listBoards } from '../reader.js'
 import { driftConfigured, linkOptions } from './config.js'
 import { BoardError, boardFile, createStore, parseBoard } from './store.js'
 import { boardTree } from './tree.js'
+
+/** The Updates tab: GET reads the threads and the switch; POST is the user's own action. */
+export const UPDATES_ROUTE = '/api/dsh-cockpit/updates'
 
 export const ROUTES = {
   boards: '/api/dsh-cockpit/boards', // { boards: string[] }
@@ -118,7 +122,47 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
  */
-export function registerRoutes(ctx, { dataDir, config }) {
+export function createUpdatesHandler(updates, deliver) {
+  return async (request) => {
+    if (request.method !== 'POST') return json(updates.view(param(request, 'sessionId')))
+    try {
+      const a = await request.json()
+      if (a.action === 'reply') {
+        const messageId = randomUUID()
+        const thread = await updates.userReply(a.id, a.text, messageId)
+        try {
+          await deliver(thread, a.text, messageId)
+        } catch (error) {
+          await updates.undoReply(a.id, messageId)
+          return json({ error: 'The session did not take the reply: ' + (error?.message ?? error) }, 502)
+        }
+      } else if (a.action === 'resolve' || a.action === 'reopen') await updates.userResolve(a.id, a.action === 'resolve')
+      else if (a.action === 'unattended') await updates.setUnattended(a)
+      else return json({ error: 'unknown action' }, 400)
+      return json(updates.view(a.sessionId))
+    } catch (error) {
+      if (error instanceof BoardError || error instanceof SyntaxError) return json({ error: error.message }, 400)
+      throw error
+    }
+  }
+}
+
+export function registerRoutes(ctx, { dataDir, config, updates, deliver }) {
+  if (updates) {
+    const handle = createUpdatesHandler(updates, deliver)
+    ctx.connection.fetch.register({
+      path: UPDATES_ROUTE,
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          return await handle(request)
+        } catch (error) {
+          return json({ error: 'updates failed: ' + (error?.code ?? 'error') }, 500)
+        }
+      },
+    })
+  }
   const handlers = createRouteHandlers(dataDir, { drift: driftConfigured(config), links: linkOptions(config).links, inboxSend: config.inbox.sendOnClick })
   for (const [path, handle] of Object.entries(handlers)) {
     ctx.connection.fetch.register({

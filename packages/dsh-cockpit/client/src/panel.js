@@ -16,6 +16,7 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
+const { UPDATES_CSS, makeUpdates } = require('./updates.js')
 const h = React.createElement
 
 /**
@@ -43,7 +44,7 @@ const IDLE_MS = 10000
 // Relative to the document, as dsh-client-ui-deliverables does, so a mounted app works.
 const VIEW = 'api/dsh-cockpit/view'
 // The board tools whose chat cards this bundle draws (tool.call.toolview keys).
-const TOOLS = ['board_open', 'board_read', 'board_add', 'board_update', 'board_inbox', 'board_process']
+const TOOLS = ['board_open', 'board_read', 'board_add', 'board_update', 'board_inbox', 'board_process', 'board_updates']
 
 // ---- Style: host tokens only (dsh-client-ui-theme), one stylesheet in the head ----
 // The panel's own colour names, set per theme on its root. Where a host token
@@ -359,6 +360,8 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
+const { useUpdates, TopBar, UpdatesView, UpdatesStrip } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+
 function useStyle() {
   React.useEffect(() => {
     if (typeof document === 'undefined') return
@@ -369,7 +372,8 @@ function useStyle() {
       document.head.appendChild(el)
     }
     // A reloaded bundle replaces the rules of the one before it.
-    if (el.textContent !== CSS) el.textContent = CSS
+    const css = CSS + '\n' + UPDATES_CSS
+    if (el.textContent !== css) el.textContent = css
   }, [])
 }
 
@@ -1378,7 +1382,28 @@ function useShowRow(useTabInfo, ready, root) {
   }, [ready, item, revision])
 }
 
-function BoardBody({ sessionId, useTabInfo, useInput, inputActions, useSessions, useSessionStatus, agents, useContextMenu }) {
+const NO_TITLES = {}
+/** The tab: Tasks (the board) and Updates (the threads), under one bar with the Unattended switch. */
+function BoardBody(props) {
+  const { sessionId, useTabInfo, useSessions, agents } = props
+  useStyle()
+  const updates = useUpdates(sessionId)
+  const now = useMinute()
+  const summaries = typeof useSessions === 'function' ? useSessions((st) => st.byId) || NO_TITLES : NO_TITLES
+  const titles = React.useMemo(() => Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s && s.title])), [summaries])
+  const [tab, setTab] = React.useState('tasks')
+  // The strips open the tab at a step or at the updates (navigation params).
+  const info = typeof useTabInfo === 'function' ? useTabInfo()?.tab : undefined
+  const nav = info && info.navigation
+  React.useEffect(() => { if (nav && nav.params) setTab(nav.params.view === 'updates' ? 'updates' : 'tasks') }, [nav && nav.revision])
+  return h('div', { 'data-dsh-cockpit-board': '' },
+    h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act }),
+    tab === 'updates'
+      ? h(UpdatesView, { ...updates, sessionId, now, titles, openSession: agents && agents.session })
+      : h(TasksBody, props))
+}
+
+function TasksBody({ sessionId, useTabInfo, useInput, inputActions, useSessions, useSessionStatus, agents, useContextMenu }) {
   // DSH's shared right-click menu (dsh-client-ui-context-menu), when the shell has it.
   const menu = typeof useContextMenu === 'function' ? useContextMenu() : undefined
   useStyle()
@@ -1387,7 +1412,7 @@ function BoardBody({ sessionId, useTabInfo, useInput, inputActions, useSessions,
   const now = useMinute()
   const root = React.useRef(null)
   useShowRow(useTabInfo, Boolean(view && view.board), root)
-  const wrap = (child) => h('section', { 'data-dsh-cockpit-board': '', ref: root }, child)
+  const wrap = (child) => h('section', { 'data-tasks': '', ref: root }, child)
   if (loading) return wrap(h('p', { className: 'dshc-msg' }, 'Loading board…'))
   // A failed poll keeps the last view; only with none is the error shown.
   if (!view) return wrap(h('p', { className: 'dshc-msg', role: 'alert' }, 'Board unavailable: ' + error))
@@ -1515,8 +1540,11 @@ function StripView({ m, openBoard }) {
 function BoardDock({ sessionId, openBoard }) {
   useStyle()
   const { view } = useView(sessionId)
+  const updates = useUpdates(sessionId)
   const m = dockModel(view)
-  return m ? h(StripView, { m, openBoard }) : null
+  return h(React.Fragment, null,
+    h(UpdatesStrip, { data: updates.data, sessionId, open: () => openBoard && openBoard(undefined, 'updates') }),
+    m ? h(StripView, { m, openBoard }) : null)
 }
 
 // ---- Chat cards for the board tools (the keyed tool.call.toolview slot) ----
@@ -1626,6 +1654,7 @@ function apply(ctx) {
   // right sidebar (ui-subagent's subagentchat tab), and load a branch's catalog.
   const agents = {
     open: (address) => ctx.uiWorkspace.openSession(address),
+    session: (id) => ctx.uiWorkspace.openSession(id),
     aside: (address) => ctx.sidebarRight.openResource(agentChatAddress(address), { kind: 'subagentchat', preferNewPane: true }),
     refresh: (id) => ctx.sessions.refreshProjections(id),
   }
@@ -1645,7 +1674,7 @@ function apply(ctx) {
     name: 'conversation.input.dock',
     id: 'dsh-cockpit-progress',
     order: 30,
-    inject: (sessionId) => ({ sessionId, openBoard: (item) => ctx.sidebarRight.openTab(KIND, item === undefined ? undefined : { params: { item } }) }),
+    inject: (sessionId) => ({ sessionId, openBoard: (item, view) => ctx.sidebarRight.openTab(KIND, view ? { params: { view } } : item === undefined ? undefined : { params: { item } }) }),
   }, BoardDock))
 }
 
