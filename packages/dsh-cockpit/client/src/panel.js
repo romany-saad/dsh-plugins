@@ -360,7 +360,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const { useUpdates, TopBar, UpdatesView, UpdatesStrip } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 
 function useStyle() {
   React.useEffect(() => {
@@ -1383,14 +1383,28 @@ function useShowRow(useTabInfo, ready, root) {
 }
 
 const NO_TITLES = {}
+/** Session titles by id, for the threads' links. */
+function useTitles(useSessions) {
+  const summaries = typeof useSessions === 'function' ? useSessions((st) => st.byId) || NO_TITLES : NO_TITLES
+  return React.useMemo(() => Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s && s.title])), [summaries])
+}
+
+/** The left sidebar's Updates page and its icon. */
+const UPDATES_PANEL = 'cockpit-updates'
+function UpdatesMain({ useSessions, openSession }) {
+  useStyle()
+  const now = useMinute()
+  const titles = useTitles(useSessions)
+  return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, openSession }))
+}
+const UpdatesIcon = ({ size = 16 }) => hostIcon('IconMailUnreadOutlineRegular', size, () => svg(size, [h('rect', { key: 1, x: 2, y: 3.5, width: 12, height: 9, rx: 1.5 }), h('path', { key: 2, d: 'M2.5 5l5.5 4 5.5-4' })]))
+
 /** The tab: Tasks (the board) and Updates (the threads), under one bar with the Unattended switch. */
 function BoardBody(props) {
-  const { sessionId, useTabInfo, useSessions, agents } = props
+  const { sessionId, useTabInfo, openUpdates } = props
   useStyle()
   const updates = useUpdates(sessionId)
   const now = useMinute()
-  const summaries = typeof useSessions === 'function' ? useSessions((st) => st.byId) || NO_TITLES : NO_TITLES
-  const titles = React.useMemo(() => Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s && s.title])), [summaries])
   const [tab, setTab] = React.useState('tasks')
   // The strips open the tab at a step or at the updates (navigation params).
   const info = typeof useTabInfo === 'function' ? useTabInfo()?.tab : undefined
@@ -1399,7 +1413,7 @@ function BoardBody(props) {
   return h('div', { 'data-dsh-cockpit-board': '' },
     h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act }),
     tab === 'updates'
-      ? h(UpdatesView, { ...updates, sessionId, now, titles, openSession: agents && agents.session })
+      ? h(UpdatesView, { ...updates, sessionId, now, openPage: openUpdates })
       : h(TasksBody, props))
 }
 
@@ -1654,15 +1668,18 @@ function apply(ctx) {
   // right sidebar (ui-subagent's subagentchat tab), and load a branch's catalog.
   const agents = {
     open: (address) => ctx.uiWorkspace.openSession(address),
-    session: (id) => ctx.uiWorkspace.openSession(id),
     aside: (address) => ctx.sidebarRight.openResource(agentChatAddress(address), { kind: 'subagentchat', preferNewPane: true }),
     refresh: (id) => ctx.sessions.refreshProjections(id),
   }
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: ID,
-    inject: (sessionId) => ({ sessionId, agents }),
+    inject: (sessionId) => ({ sessionId, agents, openUpdates: () => ctx.get('layout')?.selectPanel(UPDATES_PANEL) }),
   }, BoardBody))
+  // The Updates page: a left sidebar entry with its count, and the page it opens.
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: UPDATES_PANEL, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id) }) }, UpdatesMain))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: UPDATES_PANEL, order: 15, label: () => 'Updates' }, UpdatesIcon))
+  ctx.slots.inject('sidebar.panellist.trailing', () => ctx.slots.register({ name: 'sidebar.panellist.trailing', id: UPDATES_PANEL }, UpdatesBadge))
   // One card per board tool, keyed by its wire name.
   for (const key of TOOLS) {
     ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key }, BoardToolRow))

@@ -115,6 +115,7 @@ test('the bundle registers the Board tab, the five tool cards and the strip; mat
   assert.equal(calls.tabs[0].title(), 'Board', 'still "Board" in 0.1')
   assert.deepEqual(calls.slots.map((s) => [s.entry.name, s.entry.key ?? s.entry.id]), [
     ['sidebar.right.pane.tab', '@rs-dsh/dsh-cockpit'],
+    ['main', 'cockpit-updates'], ['sidebar.panellist', 'cockpit-updates'], ['sidebar.panellist.trailing', 'cockpit-updates'],
     ['tool.call.toolview', 'board_open'], ['tool.call.toolview', 'board_read'], ['tool.call.toolview', 'board_add'], ['tool.call.toolview', 'board_update'], ['tool.call.toolview', 'board_inbox'], ['tool.call.toolview', 'board_process'], ['tool.call.toolview', 'board_updates'],
     ['conversation.input.dock', 'dsh-cockpit-progress'],
   ])
@@ -128,7 +129,7 @@ test('the bundle registers the Board tab, the five tool cards and the strip; mat
   assert.equal(JSON.stringify(calls.sessions), JSON.stringify([address]))
   assert.equal(JSON.stringify(calls.aside), JSON.stringify([['dsh-resource://subagentchat/session/a?parent=root&mode=continuable', { kind: 'subagentchat', preferNewPane: true }]]))
   assert.equal(JSON.stringify(calls.refresh), '["a"]')
-  const dock = calls.slots[8].entry
+  const dock = calls.slots[11].entry
   assert.equal(dock.order, 30, 'after the Todo, Goal and Queue docks')
   const props = dock.inject('s1')
   assert.equal(props.sessionId, 's1')
