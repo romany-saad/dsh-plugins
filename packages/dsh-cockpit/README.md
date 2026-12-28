@@ -2,14 +2,14 @@
 
 A task board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) sessions: the plan for work that takes several steps, from one change across a few files to an effort coordinated across many pull requests. The board is a tree of steps, each linked to its issue and PR, kept as a local file that you and your scripts can read.
 
-![The Board tab's Tasks: whole-board progress with a key of each state, parents with their own progress, a step marked orange with "asks you: U1", and a step that shows what you decided](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/board-tab.png)
+![The Board tab's Tasks: the blue line "You have 3 items in your inbox", whole-board progress with a key of each state, a step marked orange with "asks you: U1", and a step that shows what you wrote and what you decided](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/board-tab.png)
 
 ## What you get
 
 - **Six board tools** for the agent: open a board, read it, add steps, update them, keep its Inbox, and map the project process. A seventh writes updates.
 - **Updates**: short messages the agent writes for you when you are not following the chat. It asks for what only you can give, you answer with a click or a reply, and your words are kept on the step as a limit it works within.
 - **HQ**, in the left sidebar: the updates of every session in one place, and one switch to leave all sessions **unattended**.
-- **An Inbox** for rough ideas noted for later, kept on the board but outside its steps until they are refined.
+- **An Inbox** for rough ideas noted for later, in a tab of its own, outside the steps until they are refined. The steps an idea becomes keep your words.
 - **The `cockpit-refine` and `cockpit-process` skills**, which turn ideas into requirements and discover the project development process.
 - **Per-project process map** in `.dsh/cockpit/process.yml`: ordered stages, exit checks, skills, and compact/expanded stage tracks on tasks.
 - **The Board tab** in the web GUI's right sidebar: whole-board progress with a count of each state, separate sections for each top-level parent and its children, and a Standalone tasks section. Each parent has its own local progress. Each step shows its status mark, what blocks it, the question it waits on you for, what you decided, and links to its PR and issue; hover a mark for its status and a title for the step id. It uses DSH's own icons and status marks, in the light and dark themes. A **Graph** view draws the same steps as a diagram of parents and dependencies.
@@ -72,7 +72,7 @@ Process-map stages use `who: user` for your actions. Existing boards and process
 
 ## Updates
 
-The Board tab has two parts: **Tasks**, the steps, and **Updates**, messages the agent writes for you to read later, without having followed the chat. Each has an id, such as U5, that you and the agent can use to refer to it.
+The Board tab has three parts: **Tasks**, the steps; **Updates**, messages the agent writes for you to read later, without having followed the chat; and **Inbox**, your own ideas for later (see Inbox). Each update has an id, such as U5, that you and the agent can use to refer to it.
 
 ![The Updates list: a question with two quick replies, one marked suggested; a request to merge a PR with its command and Copy; and a piece of news with Got it](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates.png)
 
@@ -133,20 +133,22 @@ Say "stop delegating" to go back to normal. The agent can also load the skill wh
 
 ## Inbox
 
-When an idea comes up that isn't for now, say so in the chat: "item for later: dark mode for the strip", "todo next: …", "add to the inbox: …". The agent writes it to the board's **Inbox** as you said it and carries on with the current work. If the session has no board yet, the first item opens one, named after the session. You can also type an item into **Add item…** on the Board tab.
+When an idea comes up that isn't for now, say so in the chat: "item for later: dark mode for the strip", "todo next: …", "add to the inbox: …". The agent writes it to the board's **Inbox** as you said it and carries on with the current work. If the session has no board yet, the first item opens one, named after the session. You can also type an item into **Add item…** on the **Inbox** tab.
 
-Inbox items aren't steps. They don't count in progress, nothing can depend on them, and the strip only says "1 in inbox". They become steps when you refine them.
+Inbox items aren't steps. They don't count in progress, nothing can depend on them, and nothing there waits for you, so the tab's count is grey. While items are open, a blue line on top of **Tasks** and **Updates** says how many, and opens the Inbox; so does "1 in inbox" on the strip. They become steps when you refine them.
 
-![The Board tab's Inbox above the steps: an item refined into step 3 with grill-me, with Clear; an open item with Refine; and Add item…](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/inbox-tab.png)
+![The Inbox tab: three open items with Refine, an item refined into step 9 with Clear, Refine all, and Add item…](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/inbox-tab.png)
 
 ### Refining items into steps
 
 Type `/cockpit-refine` to refine every open item, or `/cockpit-refine i3 i5` for some of them; **Refine** on an item does the same. The `cockpit-refine` skill then:
 
 1. reads the board and finds what each item relates to: a parent, steps it depends on or blocks, and anything that already covers it;
-2. closes the gaps (goal, scope, acceptance, relations, risks), asking you only what it can't work out;
+2. closes the gaps (goal, scope, acceptance, relations, risks), asking you only what it can't work out: in the chat, or in an update when you are away or the session is unattended;
 3. proposes the steps the items become, in board terms, and waits for your yes;
 4. writes them, each linked to the items it came from, so an item shows "refined → 12, 13".
+
+The steps show what you wrote, word for word: *You wrote: "when nothing is found the page looks broken, show people something useful" (i1)*. Every agent that works on the board gets those words with the step. They stay after **Clear**, so an item that became a step can no longer be reworded or deleted while the step is there. An answer you give while refining is not kept separately: the agent writes it into the step's reason.
 
 **Your own skill for the analysis.** `/cockpit-refine i3 using grill-me`, or `inbox.refineSkill` in the config, hands step 2 to another skill in your catalog, such as one that interviews you or writes specs. Cockpit stays in charge of the board: the other skill decides how to analyse and what to ask, and Cockpit decides what gets written and where. An item that needs research rather than your answers can go to a subagent, which returns its analysis; the session writes the steps.
 
