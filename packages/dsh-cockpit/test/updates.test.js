@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
-import { createUpdates, createUpdatesTool, updatesContext, UNATTENDED } from '../lib/updates.js'
+import { createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
+import { parseReply, replyDefinition } from '../client/src/updates.js'
 import { createUpdatesHandler } from '../lib/route.js'
 import { exec, tempHome } from './helpers.mjs'
 
@@ -76,4 +77,14 @@ test('an unreadable file is reported and never overwritten', async () => {
   const again = await make(dataDir)
   assert.equal((await again.tool(question, exec('a'))).code, 'board_unreadable')
   assert.equal(await readFile(updates.file, 'utf8'), 'broken')
+})
+
+test('the chat card reads back exactly what replyPrompt sends, and claims nothing else', () => {
+  const thread = { id: 'U5', title: 'Keep "old" links (all)?' }
+  const sent = replyPrompt(thread, 'No, leave it\n\nand (this) too')
+  assert.deepEqual(parseReply(sent), { id: 'U5', title: thread.title, text: 'No, leave it\n\nand (this) too' })
+  const event = (text, kind = 'user') => ({ type: 'user/message', surfaceOp: 'append', seq: 1, time: 2, data: { id: 'm', source: { kind }, content: [{ type: 'text', text }] } })
+  assert.equal(replyDefinition.match(event(sent)).exclusive, true)
+  assert.equal(replyDefinition.match(event('My reply to update U5 is no')), null)
+  assert.equal(replyDefinition.match(event(sent, 'agent-message')), null)
 })

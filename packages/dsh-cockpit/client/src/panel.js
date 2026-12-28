@@ -16,7 +16,7 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { UPDATES_CSS, makeUpdates } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, makeUpdates, replyDefinition } = require('./updates.js')
 const h = React.createElement
 
 /**
@@ -360,7 +360,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 
 function useStyle() {
   React.useEffect(() => {
@@ -1397,6 +1397,10 @@ function UpdatesMain({ useSessions, openSession }) {
   const titles = useTitles(useSessions)
   return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, openSession }))
 }
+function UpdateReplyNode({ node, openUpdates }) {
+  useStyle()
+  return h(ReplyCard, { data: node.data, openUpdates })
+}
 const UpdatesIcon = ({ size = 16 }) => hostIcon('IconMailUnreadOutlineRegular', size, () => svg(size, [h('rect', { key: 1, x: 2, y: 3.5, width: 12, height: 9, rx: 1.5 }), h('path', { key: 2, d: 'M2.5 5l5.5 4 5.5-4' })]))
 
 /** The tab: Tasks (the board) and Updates (the threads), under one bar with the Unattended switch. */
@@ -1649,6 +1653,14 @@ function apply(ctx) {
     if (result !== 'copied') throw new Error(label + ' failed: the clipboard is not available')
   }
   if (typeof ctx.inject === 'function') {
+    // Replies sent from Updates draw as a card in the chat instead of the text the agent gets.
+    ctx.inject(['uiConversation'], (chatCtx) => {
+      chatCtx.slots.inject('conversation.chat.node', () => chatCtx.slots.register({
+        name: 'conversation.chat.node', key: REPLY_NODE,
+        inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }) }),
+      }, UpdateReplyNode))
+      chatCtx.uiConversation.events.register(replyDefinition)
+    })
     ctx.inject(['contextMenus'], (menuCtx) => {
       menuCtx.effect(() => menuCtx.contextMenus.register({
         id: 'dsh-cockpit.copy',

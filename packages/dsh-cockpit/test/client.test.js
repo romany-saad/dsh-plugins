@@ -1459,7 +1459,7 @@ test('step menu: registered with the contextMenus service when there is one, and
     sessions: { refreshProjections() {} }, uiWorkspace: { openSession() {} },
     slots: { inject: (_n, fn) => fn(), register: () => () => {} },
   }
-  exports.apply({ ...base, inject: (names, fn) => { injected = names; fn({ effect: (f) => f(), contextMenus: { register: (c) => { registered.push(c); return () => {} } } }) } })
+  exports.apply({ ...base, inject: (names, fn) => { if (names[0] !== 'contextMenus') return; injected = names; fn({ effect: (f) => f(), contextMenus: { register: (c) => { registered.push(c); return () => {} } } }) } })
   assert.deepEqual(J(injected), ['contextMenus'])
   assert.equal(registered.length, 1)
   assert.equal(registered[0].target, 'dsh-cockpit.step')

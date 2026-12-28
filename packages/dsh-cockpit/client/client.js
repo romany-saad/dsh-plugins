@@ -1278,10 +1278,41 @@ const UPDATES_CSS = [
   '.dshc-upf .dshc-btn{height:28px}',
   '.dshc-btn:disabled{opacity:.5;cursor:default}',
   '.dshc-uperr{margin:0;padding:0 10px 10px;font-size:12px;line-height:16px;color:var(--dshc-err)}',
+  '.dshc-reply{display:flex;flex-direction:column;align-items:flex-end;gap:6px}',
+  '.dshc-reply-w{max-width:min(calc(var(--dsh-chat-content-width,748px)*.702),82%);min-width:0}',
+  '.dshc-reply-b{overflow-wrap:anywhere;text-align:left}',
+  '.dshc-reply-h{display:block;padding:0 0 4px;border:0;background:none;font:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:20px;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer}',
+  '.dshc-reply-h:hover{text-decoration:underline}',
+  '.dshc-reply-t{white-space:pre-wrap}',
+  '.dshc-reply-at{padding-right:4px;font-size:13px;line-height:24px;color:var(--dsw-alias-label-tertiary)}',
   '.dshc-done-h{display:flex;align-items:center;gap:4px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;font-weight:500;color:var(--dshc-s);cursor:pointer}',
 ].join('\n')
 
 const MARKDOWN_LABELS = { code: { copyLabel: 'Copy', copiedLabel: 'Copied' } }
+
+/** A reply sent from Updates, read back from the message the agent got (replyPrompt in lib/updates.js); null for any other text. */
+function parseReply(text) {
+  const m = /^My reply to update (U\d+) \("([^\n]*)"\):\n\n([^]*)\n\n\(Answer in that thread with board_updates, not in this chat\.\)$/.exec(text)
+  return m ? { id: m[1], title: m[2], text: m[3] } : null
+}
+const replyOf = (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user' && event.data.content?.length === 1 && event.data.content[0].type === 'text'
+  ? parseReply(event.data.content[0].text) : null)
+/** Claims those messages in the chat, as DSH's own question replies are claimed, so they draw as a card. */
+const REPLY_NODE = 'cockpit-update-reply'
+const replyDefinition = {
+  kind: REPLY_NODE,
+  target: 'chat',
+  match: (event) => (replyOf(event) ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
+  start: (_context, { event }) => ({ seq: event.seq, time: event.time, ...replyOf(event) }),
+  update: (context) => context.state,
+  buildViewNode: (context) => {
+    if (context.state === undefined) return null
+    const { seq, ...data } = context.state
+    const location = context.start?.location ?? { kind: 'unresolved' }
+    return { key: context.key, kind: REPLY_NODE, id: context.id, target: 'chat', anchorSeq: seq, location,
+      groupTree: location.kind === 'step' && location.step.step === 1 ? 'exchange' : 'input', visibility: 'visible', data }
+  },
+}
 
 /** The agent wrote last in an open thread. */
 const threadWaits = (t) => t.state === 'open' && t.messages.length > 0 && t.messages[t.messages.length - 1].from === 'agent'
@@ -1439,6 +1470,17 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
     return n ? h('span', { 'data-updates-badge': n, 'aria-label': n + ' waiting for you' }, n) : null
   }
 
+  /** Your reply to an update, in the chat: which update, then only what you wrote. */
+  function ReplyCard({ data, openUpdates }) {
+    const Bubble = (primitives() && primitives().UserMessageBubble) || 'div'
+    const at = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(data.time)
+    return h('div', { className: 'dshc-reply', 'data-update-reply': data.id, role: 'group', 'aria-label': 'Your reply to ' + data.id },
+      h('div', { className: 'dshc-reply-w' }, h(Bubble, { className: 'dshc-reply-b' },
+        h('button', { type: 'button', className: 'dshc-reply-h', title: 'Open Updates', onClick: openUpdates }, 'Reply to ' + data.id + ' · ' + data.title),
+        h('div', { className: 'dshc-reply-t' }, data.text))),
+      h('span', { className: 'dshc-reply-at' }, at))
+  }
+
   /** One line above the message box while the session is unattended or has open updates. */
   function UpdatesStrip({ data, sessionId, open }) {
     if (!data) return null
@@ -1450,10 +1492,10 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs }) {
       h('div', { className: 'dshc-strip', role: 'button', tabIndex: 0, 'aria-label': words + ' · Updates', onClick: open, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } } },
         h('span', { className: 'dshc-focus dshc-trunc' }, words), h('span', { className: 'dshc-go' }, 'Updates ›')))
   }
-  return { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip }
+  return { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard }
 }
 
-return { UPDATES_CSS, threadWaits, openThreads, orderThreads, makeUpdates }
+return { UPDATES_CSS, parseReply, REPLY_NODE, replyDefinition, threadWaits, openThreads, orderThreads, makeUpdates }
 })()
 };
 var require = (name) => (Object.prototype.hasOwnProperty.call(__local, name) ? __local[name] : shellRequire(name));
@@ -1475,7 +1517,7 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { UPDATES_CSS, makeUpdates } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, makeUpdates, replyDefinition } = require('./updates.js')
 const h = React.createElement
 
 /**
@@ -1819,7 +1861,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const { useUpdates, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 
 function useStyle() {
   React.useEffect(() => {
@@ -2856,6 +2898,10 @@ function UpdatesMain({ useSessions, openSession }) {
   const titles = useTitles(useSessions)
   return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, openSession }))
 }
+function UpdateReplyNode({ node, openUpdates }) {
+  useStyle()
+  return h(ReplyCard, { data: node.data, openUpdates })
+}
 const UpdatesIcon = ({ size = 16 }) => hostIcon('IconMailUnreadOutlineRegular', size, () => svg(size, [h('rect', { key: 1, x: 2, y: 3.5, width: 12, height: 9, rx: 1.5 }), h('path', { key: 2, d: 'M2.5 5l5.5 4 5.5-4' })]))
 
 /** The tab: Tasks (the board) and Updates (the threads), under one bar with the Unattended switch. */
@@ -3108,6 +3154,14 @@ function apply(ctx) {
     if (result !== 'copied') throw new Error(label + ' failed: the clipboard is not available')
   }
   if (typeof ctx.inject === 'function') {
+    // Replies sent from Updates draw as a card in the chat instead of the text the agent gets.
+    ctx.inject(['uiConversation'], (chatCtx) => {
+      chatCtx.slots.inject('conversation.chat.node', () => chatCtx.slots.register({
+        name: 'conversation.chat.node', key: REPLY_NODE,
+        inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }) }),
+      }, UpdateReplyNode))
+      chatCtx.uiConversation.events.register(replyDefinition)
+    })
     ctx.inject(['contextMenus'], (menuCtx) => {
       menuCtx.effect(() => menuCtx.contextMenus.register({
         id: 'dsh-cockpit.copy',
