@@ -1,5 +1,14 @@
 # Changelog
 
+### Not released yet
+
+- **Updates.** The Board tab now has **Tasks** and **Updates**. Updates are short messages the agent writes for you when you are not following the chat. News closes with **Got it**. An ask has quick replies, a reply box, **Resolve**, and a command to copy when there is one to run. Your answers show as cards in the chat.
+- **Your answer goes to the agent, and the agent closes the update.** After a reply or **Resolve**, the update moves to **With the agent**. The agent resolves it, or replies with what is missing and it is back on your list. **Resolve** is checked against the work, for example that a merge really happened. If the agent stops without answering, or DSH restarts, the update comes back with a note. If its conversation is archived or deleted, it says so and offers **Close anyway**.
+- **What you decide stays on the step.** When an ask linked to a step is settled, your own words are kept on the step (`decisions` in the board file, `board_read` and the tree text) and given to every agent on the board as limits to work within.
+- **A step waits on you only with an open ask.** `board_add` and `board_update` refuse `waitingOn: user` without one and tell the agent to ask first. Steps that already wait on you stay as they are and are listed to the agent as a board problem.
+- **HQ and Unattended.** HQ, in the left sidebar, shows the updates of every session by board. **Unattended**, per session or for all, tells agents to write to Updates instead of the chat and not to stop for you.
+- **Removed: the Needs you section** of the Board tab, with its Hide. The step has an orange mark and **asks you: U5**, which opens the update; the strip above the message box shows what needs you and opens it too. A step's ready command is in its details.
+
 ## 0.6.0-rc.11
 
 - **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it. `engines.dsh` is now `>=0.2.1-rc.2 <0.4.0-0`. You see no change: the screens are the same as before. Boards you have keep working.
