@@ -375,16 +375,16 @@ test('the light stays where it is on the edge when its card changes size', () =>
   let resized
   globalThis.ResizeObserver = class { constructor(fn) { resized = fn } observe() {} disconnect() {} }
   try {
-    // The middle of the light, 100 px ahead: where it is on a w by h card, from the top left corner clockwise.
+    // The middle of the light: where it is on a w by h card, from the top left corner clockwise.
     const place = (s, w, h) => (s < w ? ['top', s] : s < w + h ? ['right', s - w] : s < 2 * w + h ? ['bottom', 2 * w + h - s] : ['left', 2 * (w + h) - s])
-    for (const [progress, edge] of [[0.1, 'top'], [0.4, 'right'], [0.6, 'bottom'], [0.85, 'left'], [0.99, 'top']]) {
+    for (const [progress, edge] of [[0.1, 'top'], [0.4, 'right'], [0.6, 'bottom'], [0.85, 'left'], [0.99, 'left']]) {
       for (const height of [150, 500]) {
         const el = { offsetWidth: 600, offsetHeight: 300, getAnimations: () => [light, other] }
         const timed = (animationName, currentTime) => ({ animationName, currentTime, effect: { getComputedTiming: () => ({ duration: 6000, progress: (light.currentTime / 6000) % 1 }) } })
         const light = timed('dshc-light', progress * 6000)
         const other = timed('dshc-drift', 5)
         const stop = holdLight(el)
-        const at = (h) => place((((light.currentTime / 6000) % 1) * 2 * (600 + h) + 100) % (2 * (600 + h)), 600, h)
+        const at = (h) => place(((light.currentTime / 6000) % 1) * 2 * (600 + h), 600, h)
         const was = at(300)
         assert.equal(was[0], edge)
         el.offsetHeight = height

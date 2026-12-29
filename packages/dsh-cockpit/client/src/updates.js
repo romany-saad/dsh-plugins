@@ -4,13 +4,14 @@
 // components come in through makeUpdates.
 /**
  * The mask of the light, the topmost layer first: a faint glow just inside the edge, the edge itself (padding box less content
- * box, so it has the card's own corners), a glow just outside it. Each glow is four strips and four corners.
+ * box, so it has the card's own corners), a glow just outside it. Each glow is four strips and four corners. DSH's corners are
+ * a little squarer than a circle's: --g is the radius of the circle that runs through their middle.
  */
 const lightRim = (alpha, inside) => {
-  const corner = 'calc(var(--r) + 7px)', long = 'calc(100% - 2*var(--r) - 14px)', deep = inside ? '4px' : '5px'
+  const corner = 'calc(var(--g) + 7px)', long = 'calc(100% - 2*var(--g) - 14px)', deep = inside ? '4px' : '5px'
   const near = inside ? '7px' : '1px', far = 'calc(100% - ' + near + ')'
   const strip = (to, at, size) => 'linear-gradient(to ' + to + ',transparent,rgb(0 0 0/' + alpha + ')) ' + at + '/' + size + ' no-repeat border-box add'
-  const fade = inside ? 'transparent calc(var(--r) - 4.5px),rgb(0 0 0/' + alpha + ') var(--r),transparent calc(var(--r) + 1px)' : 'rgb(0 0 0/' + alpha + ') calc(var(--r) + 1px),transparent calc(var(--r) + 6px)'
+  const fade = inside ? 'transparent calc(var(--g) - 4.5px),rgb(0 0 0/' + alpha + ') var(--g),transparent calc(var(--g) + 1px)' : 'rgb(0 0 0/' + alpha + ') calc(var(--g) + 1px),transparent calc(var(--g) + 6px)'
   return [
     strip(inside ? 'top' : 'bottom', '50% ' + near, long + ' ' + deep), strip(inside ? 'bottom' : 'top', '50% ' + far, long + ' ' + deep),
     strip(inside ? 'left' : 'right', near + ' 50%', deep + ' ' + long), strip(inside ? 'right' : 'left', far + ' 50%', deep + ' ' + long),
@@ -18,21 +19,25 @@ const lightRim = (alpha, inside) => {
   ]
 }
 const LIGHT_CSS = [
-  '.dshc-light{--r:var(--dsw-radius-md,8px);--in:.22;--out:.38;display:none;position:absolute;inset:-7px;padding:2px;border:5.5px solid transparent;border-radius:calc(var(--r) + 7px);overflow:clip;overflow-clip-margin:border-box;pointer-events:none;opacity:.88;mask:'
+  '.dshc-light{--r:var(--dsw-radius-md,8px);--g:var(--r);--in:.22;--out:.38;display:none;position:absolute;inset:-7px;padding:1px;border:6px solid transparent;border-radius:calc(var(--r) + 6px);overflow:clip;overflow-clip-margin:border-box;pointer-events:none;opacity:.88;container-type:size;mask:'
     + [...lightRim('var(--in)', true), 'linear-gradient(#000 0 0) content-box exclude', 'linear-gradient(#000 0 0) padding-box add', ...lightRim('var(--out)', false)].join(',') + '}',
-  '.dshc-light i{position:absolute;width:168px;height:168px;background:radial-gradient(closest-side,var(--c) 22%,transparent);offset-path:padding-box;offset-rotate:0deg;will-change:transform,opacity;'
-    + 'animation:dshc-light 6s linear infinite,dshc-drift var(--drift) ease-in-out infinite alternate,dshc-breathe var(--breathe) ease-in-out infinite alternate;animation-composition:replace,add,replace;animation-delay:calc(var(--n)*-1.7s)}',
-  // Each colour drifts and breathes at its own pace: half-periods that fit neither each other nor the round. The spots are at
-  // least 62 - 2*11 px apart, so they keep their order, and at most 74 + 2*11, so they never part. From the tail to the
-  // front: red, yellow, green, blue. Each is drawn over the one behind it, so red and yellow have more room in front.
+  '.dshc-light i{--u:min(1px,(100cqw + 100cqh)/500);position:absolute;width:calc(var(--u)*244);height:calc(var(--u)*244);background:radial-gradient(closest-side,var(--c) 22%,transparent);offset-path:padding-box;offset-rotate:0deg;will-change:transform,opacity;'
+    + 'animation:dshc-light 6s linear infinite,dshc-drift var(--drift) ease-in-out infinite alternate,dshc-breathe var(--breathe) ease-in-out infinite alternate,dshc-stretch 7.3s ease-in-out infinite alternate;animation-composition:replace,add,replace,add;animation-delay:calc(var(--n)*-1.7s)}',
+  // Each colour drifts and breathes at its own pace, and the whole light stretches and shrinks by 12 % around its middle:
+  // half-periods that fit neither each other nor the round. --d is a spot's place from the middle; at every extreme the spots
+  // keep their order and still overlap. From the tail to the front: red, yellow, green, blue. Each is drawn over the one
+  // behind it, so red and yellow have more room in front. --u is 1 px, and less on a card under 1000 px round, so that the
+  // light never meets its own tail.
   ...[['#ff0f1c', '#ff2638', '4.9s', '3.3s'], ['#ffb300', '#ffd21f', '3.1s', '2.3s'], ['#00b341', '#2bf06e', '4.3s', '3.7s'], ['#1a6dff', '#4d9aff', '3.7s', '2.9s']].map(([light, dark, drift, breathe], i) => {
     const spot = '.dshc-light i:nth-child(' + (i + 1) + ')'
-    return spot + '{--c:' + light + ';--d:' + [0, 74, 144, 206][i] + 'px;--drift:' + drift + ';--breathe:' + breathe + '}body[data-ds-dark-theme] ' + spot + '{--c:' + dark + '}'
+    return spot + '{--c:' + light + ';--d:calc(var(--u)*' + [-149, -42, 59, 149][i] + ');--drift:' + drift + ';--breathe:' + breathe + '}body[data-ds-dark-theme] ' + spot + '{--c:' + dark + '}'
   }),
+  '@supports (corner-shape:superellipse(1.5)){.dshc-light{--g:round(var(--r)*.75,1px)}}',
   'body[data-ds-dark-theme] .dshc-light{--in:.3;--out:.52}',
   '@keyframes dshc-light{from{offset-distance:var(--d)}to{offset-distance:calc(100% + var(--d))}}',
-  '@keyframes dshc-drift{from{offset-distance:-11px}to{offset-distance:11px}}',
+  '@keyframes dshc-drift{from{offset-distance:calc(var(--u)*-13)}to{offset-distance:calc(var(--u)*13)}}',
   '@keyframes dshc-breathe{from{opacity:.8;transform:scale(.92)}to{opacity:1;transform:scale(1.1)}}',
+  '@keyframes dshc-stretch{from{offset-distance:calc(var(--d)*-.12);transform:scale(.88)}to{offset-distance:calc(var(--d)*.12);transform:scale(1.12)}}',
   '@supports (offset-path:padding-box) and (mask-composite:exclude) and (animation-composition:add){@media (prefers-reduced-motion:no-preference){.dshc-light{display:block}}}',
 ].join('\n')
 
@@ -40,7 +45,7 @@ const LIGHT_CSS = [
  * Where the light is, is a share of the way round, so it would jump when the card grows (a message comes in) or the sidebar is
  * dragged. This moves it on or back in its round, before the page is drawn, so that it stays on the spot of the edge where it was.
  */
-export function holdLight(el, light = 100) {
+export function holdLight(el) {
   if (!el || typeof ResizeObserver === 'undefined') return undefined
   let w = el.offsetWidth
   let h = el.offsetHeight
@@ -54,9 +59,9 @@ export function holdLight(el, light = 100) {
       if (a.animationName !== 'dshc-light') continue
       const { progress, duration } = a.effect.getComputedTiming()
       // The middle of the light, from the top left corner clockwise: on the top, right, bottom or left edge.
-      const at = (progress * round0 + light) % round0
+      const at = progress * round0
       const to = at < w0 ? at : at < w0 + h0 ? at + w - w0 : at < 2 * w0 + h0 ? at + 2 * (w - w0) + h - h0 : at + round - round0
-      const time = a.currentTime + (((to - light) / round - progress) % 1) * duration
+      const time = a.currentTime + (to / round - progress) * duration
       a.currentTime = time < 0 ? time + duration : time
     }
   })
