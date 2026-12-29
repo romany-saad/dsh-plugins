@@ -1253,6 +1253,31 @@ return { GRAPH_NODE_MIN, GRAPH_NODE_H, GRAPH_GAP_X, GRAPH_GAP_Y, GRAPH_WRAP_GAP,
 // is not following the chat, with quick replies, and the Unattended switch.
 // An import-free module (client/build.mjs inlines it); React and the host's
 // components come in through makeUpdates.
+/**
+ * The mask of the light, the topmost layer first: a faint glow just inside the edge, the edge itself (padding box less content
+ * box, so it has the card's own corners), a glow just outside it. Each glow is four strips and four corners.
+ */
+const lightRim = (alpha, inside) => {
+  const corner = 'calc(var(--r) + 7px)', long = 'calc(100% - 2*var(--r) - 14px)', deep = inside ? '5px' : '6px'
+  const near = inside ? '7px' : '0px', far = 'calc(100% - ' + near + ')'
+  const strip = (to, at, size) => 'linear-gradient(to ' + to + ',transparent,rgb(0 0 0/' + alpha + ')) ' + at + '/' + size + ' no-repeat border-box add'
+  const fade = inside ? 'transparent calc(var(--r) - 5.5px),rgb(0 0 0/' + alpha + ') var(--r),transparent calc(var(--r) + 1px)' : 'rgb(0 0 0/' + alpha + ') calc(var(--r) + 1px),transparent calc(var(--r) + 7px)'
+  return [
+    strip(inside ? 'top' : 'bottom', '50% ' + near, long + ' ' + deep), strip(inside ? 'bottom' : 'top', '50% ' + far, long + ' ' + deep),
+    strip(inside ? 'left' : 'right', near + ' 50%', deep + ' ' + long), strip(inside ? 'right' : 'left', far + ' 50%', deep + ' ' + long),
+    ...[['0 0', '100% 100%'], ['100% 0', '0 100%'], ['0 100%', '100% 0'], ['100% 100%', '0 0']].map(([at, centre]) => 'radial-gradient(circle at ' + centre + ',' + fade + ') ' + at + '/' + corner + ' ' + corner + ' no-repeat border-box add'),
+  ]
+}
+const LIGHT_CSS = [
+  '.dshc-light{--r:var(--dsw-radius-md,8px);--in:.3;--out:.5;display:none;position:absolute;inset:-7px;padding:2px;border:5.5px solid transparent;border-radius:calc(var(--r) + 7px);overflow:clip;overflow-clip-margin:border-box;pointer-events:none;mask:'
+    + [...lightRim('var(--in)', true), 'linear-gradient(#000 0 0) content-box exclude', 'linear-gradient(#000 0 0) padding-box add', ...lightRim('var(--out)', false)].join(',') + '}',
+  '.dshc-light i{position:absolute;width:160px;height:160px;background:radial-gradient(closest-side,var(--c) 25%,transparent);offset-path:padding-box;offset-rotate:0deg;will-change:transform;animation:dshc-light 3s linear infinite}',
+  '.dshc-light i:nth-child(1){--c:#1a6dff;--d:0px}.dshc-light i:nth-child(2){--c:#00b341;--d:62px}.dshc-light i:nth-child(3){--c:#ffb300;--d:124px}.dshc-light i:nth-child(4){--c:#ff2d1a;--d:186px}',
+  'body[data-ds-dark-theme] .dshc-light{--in:.4;--out:.7}body[data-ds-dark-theme] .dshc-light i:nth-child(1){--c:#4d9aff}body[data-ds-dark-theme] .dshc-light i:nth-child(2){--c:#2bf06e}body[data-ds-dark-theme] .dshc-light i:nth-child(3){--c:#ffd21f}body[data-ds-dark-theme] .dshc-light i:nth-child(4){--c:#ff4a38}',
+  '@keyframes dshc-light{from{offset-distance:var(--d)}to{offset-distance:calc(100% + var(--d))}}',
+  '@supports (offset-path:padding-box) and (mask-composite:exclude){@media (prefers-reduced-motion:no-preference){.dshc-light{display:block}}}',
+].join('\n')
+
 const UPDATES_CSS = [
   '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
@@ -1280,13 +1305,13 @@ const UPDATES_CSS = [
   '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
   '.dshc-up[data-with-agent]{border-color:color-mix(in srgb,var(--dshc-info) 55%,transparent)}',
   '.dshc-uphd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:8px 8px 8px 10px;background:var(--dshc-l1);border-bottom:1px solid var(--dshc-border)}',
-  // The light that travels round its border: a soft spot on the border's own path (so it follows the corners at an even
-  // pace), seen only through a ring as wide as the edge. It is a layer of its own (will-change), which costs a third less. Without offset-path, or with less motion asked for, the border stays still.
+  // The light that travels round its border: four soft spots in the Chrome icon's colours, one after the other on the
+  // border's own path (so they follow the corners at an even pace) and close enough to run into each other. Only the spots
+  // move, each a layer of its own; the glow is in the mask, which never changes: the edge itself in full, fading out a few
+  // pixels to the outside and, on the straight parts, to the inside. Without the CSS it needs, or with less motion asked for,
+  // the blue border stays still.
   '.dshc-up[data-with-agent]{position:relative;overflow:visible}.dshc-up[data-with-agent] .dshc-uphd{border-radius:var(--dsw-radius-md,8px) var(--dsw-radius-md,8px) 0 0}',
-  '.dshc-light{display:none;position:absolute;inset:-1px;padding:2px;border-radius:calc(var(--dsw-radius-md,8px) + 1px);overflow:hidden;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}',
-  '.dshc-light::before{content:"";position:absolute;width:150px;height:150px;background:radial-gradient(closest-side,var(--dshc-info),transparent);offset-path:border-box;offset-rotate:0deg;will-change:transform;animation:dshc-light 3s linear infinite}',
-  '@keyframes dshc-light{to{offset-distance:100%}}',
-  '@supports (offset-path:border-box){@media (prefers-reduced-motion:no-preference){.dshc-light{display:block}}}',
+  LIGHT_CSS,
   '.dshc-up[data-with-agent] .dshc-uphd{background:color-mix(in srgb,var(--dshc-info) 10%,transparent)}',
   '.dshc-upt{font-weight:500;overflow-wrap:anywhere}',
   '.dshc-upid{color:var(--dshc-s);font-weight:400;margin-right:6px}',
@@ -1540,7 +1565,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
           onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
         h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
       error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null,
-      withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true }) : null)
+      withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true }, h('i'), h('i'), h('i'), h('i')) : null)
   }
 
   /** The threads of one session, or of every session (no sessionId), the open ones first. */

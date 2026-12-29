@@ -333,6 +333,7 @@ test('the list: an ask has Resolve and its command, news has Got it, an answered
   assert.match(card('U3').text, /^U3TU3With the agent/, 'where Resolve was, in words')
   assert.ok(!out.some((n) => n.type === 'dot'), 'no spinner: the light round the card is what moves')
   assert.deepEqual(['U1', 'U2', 'U3', 'U4', 'U5'].filter((id) => card(id).all.some((n) => n.props.className === 'dshc-light')), ['U3'])
+  assert.equal(card('U3').all.find((n) => n.props.className === 'dshc-light').children.length, 4, 'one spot for each colour')
   assert.deepEqual(['U1', 'U3'].map((id) => card(id).all[0].props).map((p) => ['data-waiting' in p && p['data-waiting'], p['data-with-agent']]), [['', undefined], [undefined, '']], 'no orange border while the agent has it')
   assert.match(card('U3').text, /You marked this as resolved/)
   assert.deepEqual(card('U4').buttons, ['Close anyway', 'Resolve', 'Send'])
