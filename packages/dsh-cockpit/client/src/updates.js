@@ -23,10 +23,11 @@ const LIGHT_CSS = [
   '.dshc-light i{position:absolute;width:168px;height:168px;background:radial-gradient(closest-side,var(--c) 22%,transparent);offset-path:padding-box;offset-rotate:0deg;will-change:transform,opacity;'
     + 'animation:dshc-light 6s linear infinite,dshc-drift var(--drift) ease-in-out infinite alternate,dshc-breathe var(--breathe) ease-in-out infinite alternate;animation-composition:replace,add,replace;animation-delay:calc(var(--n)*-1.7s)}',
   // Each colour drifts and breathes at its own pace: half-periods that fit neither each other nor the round. The spots are at
-  // least 64 - 2*11 px apart, so they keep their order, and at most 70 + 2*11, so they never part. Red, on top, gets more room.
-  ...[['#1a6dff', '#4d9aff', '3.7s', '2.9s'], ['#00b341', '#2bf06e', '4.3s', '3.7s'], ['#ffb300', '#ffd21f', '3.1s', '2.3s'], ['#ff2d1a', '#ff4a38', '4.9s', '3.3s']].map(([light, dark, drift, breathe], i) => {
+  // least 62 - 2*11 px apart, so they keep their order, and at most 74 + 2*11, so they never part. From the tail to the
+  // front: red, yellow, green, blue. Each is drawn over the one behind it, so red and yellow have more room in front.
+  ...[['#ff0f1c', '#ff2638', '4.9s', '3.3s'], ['#ffb300', '#ffd21f', '3.1s', '2.3s'], ['#00b341', '#2bf06e', '4.3s', '3.7s'], ['#1a6dff', '#4d9aff', '3.7s', '2.9s']].map(([light, dark, drift, breathe], i) => {
     const spot = '.dshc-light i:nth-child(' + (i + 1) + ')'
-    return spot + '{--c:' + light + ';--d:' + [0, 64, 128, 198][i] + 'px;--drift:' + drift + ';--breathe:' + breathe + '}body[data-ds-dark-theme] ' + spot + '{--c:' + dark + '}'
+    return spot + '{--c:' + light + ';--d:' + [0, 74, 144, 206][i] + 'px;--drift:' + drift + ';--breathe:' + breathe + '}body[data-ds-dark-theme] ' + spot + '{--c:' + dark + '}'
   }),
   'body[data-ds-dark-theme] .dshc-light{--in:.3;--out:.52}',
   '@keyframes dshc-light{from{offset-distance:var(--d)}to{offset-distance:calc(100% + var(--d))}}',
