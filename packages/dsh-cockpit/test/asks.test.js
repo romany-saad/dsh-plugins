@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
-import { boardAsks, makeUpdates, parseReply, readView, threadWaits, withAgent } from '../client/src/updates.js'
+import { boardAsks, holdLight, makeUpdates, parseReply, readView, threadWaits, withAgent } from '../client/src/updates.js'
 import * as plugin from '../index.js'
 import { createAsks } from '../lib/asks.js'
 import { createRelay, unreachableText } from '../lib/relay.js'
@@ -368,6 +368,35 @@ test('a card with the agent is counted nowhere as waiting for the user', () => {
   assert.doesNotMatch(text, /Nothing needs you/)
   assert.match(draw(data, 'TopBar', { tab: 'tasks' }).text, /^TasksUpdates1Inbox/)
   assert.equal(draw(data, 'UpdatesStrip').text, 'Needs you: TU1Updates ›')
+})
+
+test('the light stays where it is on the edge when its card changes size', () => {
+  const before = globalThis.ResizeObserver
+  let resized
+  globalThis.ResizeObserver = class { constructor(fn) { resized = fn } observe() {} disconnect() {} }
+  try {
+    // The middle of the light, 100 px ahead: where it is on a w by h card, from the top left corner clockwise.
+    const place = (s, w, h) => (s < w ? ['top', s] : s < w + h ? ['right', s - w] : s < 2 * w + h ? ['bottom', 2 * w + h - s] : ['left', 2 * (w + h) - s])
+    for (const [progress, edge] of [[0.1, 'top'], [0.4, 'right'], [0.6, 'bottom'], [0.85, 'left'], [0.99, 'top']]) {
+      for (const height of [150, 500]) {
+        const el = { offsetWidth: 600, offsetHeight: 300, getAnimations: () => [light, other] }
+        const timed = (animationName, currentTime) => ({ animationName, currentTime, effect: { getComputedTiming: () => ({ duration: 6000, progress: (light.currentTime / 6000) % 1 }) } })
+        const light = timed('dshc-light', progress * 6000)
+        const other = timed('dshc-drift', 5)
+        const stop = holdLight(el)
+        const at = (h) => place((((light.currentTime / 6000) % 1) * 2 * (600 + h) + 100) % (2 * (600 + h)), 600, h)
+        const was = at(300)
+        assert.equal(was[0], edge)
+        el.offsetHeight = height
+        resized()
+        // The same place along its edge, unless the card is now too short to have it.
+        if (edge === 'top' || edge === 'bottom' || was[1] < height) assert.deepEqual([at(height)[0], Math.round(at(height)[1])], [edge, Math.round(was[1])], edge + ' ' + height)
+        assert.ok(light.currentTime >= 0)
+        assert.equal(other.currentTime, 5, 'the breathing goes on')
+        stop()
+      }
+    }
+  } finally { globalThis.ResizeObserver = before }
 })
 
 test('the tabs: Updates counts in orange, Inbox its open items in grey', () => {

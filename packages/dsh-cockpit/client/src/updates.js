@@ -7,10 +7,10 @@
  * box, so it has the card's own corners), a glow just outside it. Each glow is four strips and four corners.
  */
 const lightRim = (alpha, inside) => {
-  const corner = 'calc(var(--r) + 7px)', long = 'calc(100% - 2*var(--r) - 14px)', deep = inside ? '5px' : '6px'
-  const near = inside ? '7px' : '0px', far = 'calc(100% - ' + near + ')'
+  const corner = 'calc(var(--r) + 7px)', long = 'calc(100% - 2*var(--r) - 14px)', deep = inside ? '4px' : '5px'
+  const near = inside ? '7px' : '1px', far = 'calc(100% - ' + near + ')'
   const strip = (to, at, size) => 'linear-gradient(to ' + to + ',transparent,rgb(0 0 0/' + alpha + ')) ' + at + '/' + size + ' no-repeat border-box add'
-  const fade = inside ? 'transparent calc(var(--r) - 5.5px),rgb(0 0 0/' + alpha + ') var(--r),transparent calc(var(--r) + 1px)' : 'rgb(0 0 0/' + alpha + ') calc(var(--r) + 1px),transparent calc(var(--r) + 7px)'
+  const fade = inside ? 'transparent calc(var(--r) - 4.5px),rgb(0 0 0/' + alpha + ') var(--r),transparent calc(var(--r) + 1px)' : 'rgb(0 0 0/' + alpha + ') calc(var(--r) + 1px),transparent calc(var(--r) + 6px)'
   return [
     strip(inside ? 'top' : 'bottom', '50% ' + near, long + ' ' + deep), strip(inside ? 'bottom' : 'top', '50% ' + far, long + ' ' + deep),
     strip(inside ? 'left' : 'right', near + ' 50%', deep + ' ' + long), strip(inside ? 'right' : 'left', far + ' 50%', deep + ' ' + long),
@@ -18,14 +18,50 @@ const lightRim = (alpha, inside) => {
   ]
 }
 const LIGHT_CSS = [
-  '.dshc-light{--r:var(--dsw-radius-md,8px);--in:.3;--out:.5;display:none;position:absolute;inset:-7px;padding:2px;border:5.5px solid transparent;border-radius:calc(var(--r) + 7px);overflow:clip;overflow-clip-margin:border-box;pointer-events:none;mask:'
+  '.dshc-light{--r:var(--dsw-radius-md,8px);--in:.22;--out:.38;display:none;position:absolute;inset:-7px;padding:2px;border:5.5px solid transparent;border-radius:calc(var(--r) + 7px);overflow:clip;overflow-clip-margin:border-box;pointer-events:none;opacity:.88;mask:'
     + [...lightRim('var(--in)', true), 'linear-gradient(#000 0 0) content-box exclude', 'linear-gradient(#000 0 0) padding-box add', ...lightRim('var(--out)', false)].join(',') + '}',
-  '.dshc-light i{position:absolute;width:160px;height:160px;background:radial-gradient(closest-side,var(--c) 25%,transparent);offset-path:padding-box;offset-rotate:0deg;will-change:transform;animation:dshc-light 3s linear infinite}',
-  '.dshc-light i:nth-child(1){--c:#1a6dff;--d:0px}.dshc-light i:nth-child(2){--c:#00b341;--d:62px}.dshc-light i:nth-child(3){--c:#ffb300;--d:124px}.dshc-light i:nth-child(4){--c:#ff2d1a;--d:186px}',
-  'body[data-ds-dark-theme] .dshc-light{--in:.4;--out:.7}body[data-ds-dark-theme] .dshc-light i:nth-child(1){--c:#4d9aff}body[data-ds-dark-theme] .dshc-light i:nth-child(2){--c:#2bf06e}body[data-ds-dark-theme] .dshc-light i:nth-child(3){--c:#ffd21f}body[data-ds-dark-theme] .dshc-light i:nth-child(4){--c:#ff4a38}',
+  '.dshc-light i{position:absolute;width:168px;height:168px;background:radial-gradient(closest-side,var(--c) 22%,transparent);offset-path:padding-box;offset-rotate:0deg;will-change:transform,opacity;'
+    + 'animation:dshc-light 6s linear infinite,dshc-drift var(--drift) ease-in-out infinite alternate,dshc-breathe var(--breathe) ease-in-out infinite alternate;animation-composition:replace,add,replace;animation-delay:calc(var(--n)*-1.7s)}',
+  // Each colour drifts and breathes at its own pace: half-periods that fit neither each other nor the round. The spots are at
+  // least 64 - 2*11 px apart, so they keep their order, and at most 70 + 2*11, so they never part. Red, on top, gets more room.
+  ...[['#1a6dff', '#4d9aff', '3.7s', '2.9s'], ['#00b341', '#2bf06e', '4.3s', '3.7s'], ['#ffb300', '#ffd21f', '3.1s', '2.3s'], ['#ff2d1a', '#ff4a38', '4.9s', '3.3s']].map(([light, dark, drift, breathe], i) => {
+    const spot = '.dshc-light i:nth-child(' + (i + 1) + ')'
+    return spot + '{--c:' + light + ';--d:' + [0, 64, 128, 198][i] + 'px;--drift:' + drift + ';--breathe:' + breathe + '}body[data-ds-dark-theme] ' + spot + '{--c:' + dark + '}'
+  }),
+  'body[data-ds-dark-theme] .dshc-light{--in:.3;--out:.52}',
   '@keyframes dshc-light{from{offset-distance:var(--d)}to{offset-distance:calc(100% + var(--d))}}',
-  '@supports (offset-path:padding-box) and (mask-composite:exclude){@media (prefers-reduced-motion:no-preference){.dshc-light{display:block}}}',
+  '@keyframes dshc-drift{from{offset-distance:-11px}to{offset-distance:11px}}',
+  '@keyframes dshc-breathe{from{opacity:.8;transform:scale(.92)}to{opacity:1;transform:scale(1.1)}}',
+  '@supports (offset-path:padding-box) and (mask-composite:exclude) and (animation-composition:add){@media (prefers-reduced-motion:no-preference){.dshc-light{display:block}}}',
 ].join('\n')
+
+/**
+ * Where the light is, is a share of the way round, so it would jump when the card grows (a message comes in) or the sidebar is
+ * dragged. This moves it on or back in its round, before the page is drawn, so that it stays on the spot of the edge where it was.
+ */
+export function holdLight(el, light = 100) {
+  if (!el || typeof ResizeObserver === 'undefined') return undefined
+  let w = el.offsetWidth
+  let h = el.offsetHeight
+  const observer = new ResizeObserver(() => {
+    const [w0, h0] = [w, h]
+    w = el.offsetWidth
+    h = el.offsetHeight
+    if ((w === w0 && h === h0) || !w0 || !w) return
+    const [round0, round] = [2 * (w0 + h0), 2 * (w + h)]
+    for (const a of el.getAnimations({ subtree: true })) {
+      if (a.animationName !== 'dshc-light') continue
+      const { progress, duration } = a.effect.getComputedTiming()
+      // The middle of the light, from the top left corner clockwise: on the top, right, bottom or left edge.
+      const at = (progress * round0 + light) % round0
+      const to = at < w0 ? at : at < w0 + h0 ? at + w - w0 : at < 2 * w0 + h0 ? at + 2 * (w - w0) + h - h0 : at + round - round0
+      const time = a.currentTime + (((to - light) / round - progress) % 1) * duration
+      a.currentTime = time < 0 ? time + duration : time
+    }
+  })
+  observer.observe(el)
+  return () => observer.disconnect()
+}
 
 export const UPDATES_CSS = [
   '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
@@ -278,6 +314,8 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const open = t.state === 'open'
     const mine = threadWaits(t)
     const ref = React.useRef(null)
+    const light = React.useRef(null)
+    React.useEffect(() => holdLight(light.current), [withAgent(t)])
     // A link to this update opened the list: show it.
     React.useEffect(() => {
       if (!wanted || wanted.id !== t.id || Date.now() - wanted.at > 5000 || !ref.current) return
@@ -314,7 +352,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
           onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
         h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
       error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null,
-      withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true }, h('i'), h('i'), h('i'), h('i')) : null)
+      withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true, ref: light, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i'), h('i')) : null)
   }
 
   /** The threads of one session, or of every session (no sessionId), the open ones first. */

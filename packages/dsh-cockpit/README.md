@@ -85,7 +85,7 @@ The strip above the message box says what needs you, and opens it. On **Tasks**,
 
 ### After you answer
 
-Your answer wakes the agent. The update stays where it is and turns blue, with **With the agent** in its header and a light in red, yellow, green and blue that travels round its border (only the still blue border shows when your system asks for less motion). It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
+Your answer wakes the agent. The update stays where it is and turns blue, with **With the agent** in its header and a light in red, yellow, green and blue that travels slowly round its border (only the still blue border shows when your system asks for less motion). It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
 
 - **Settled:** it closes the update with a one-line reason, and the update goes to **Resolved**, at the bottom. The step goes on.
 - **Something is missing:** it replies there, and the update looks as before and waits for you again, in the same place. This is also how **Resolve** works: you say it is done, and the agent checks, for example that the PR is really merged.
