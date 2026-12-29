@@ -15,7 +15,10 @@ export const UPDATES_CSS = [
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
   '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh span{font-size:12px;font-weight:400;color:var(--dshc-s)}',
   '.dshc-bs{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:-6px;font-size:12px;line-height:16px}.dshc-bs:empty{display:none}',
-  '.dshc-with{display:flex;align-items:center;gap:6px;margin:8px 0 0;font-size:12px;line-height:16px;font-weight:500;color:var(--dshc-s)}',
+  // With the agent: the words say it, in DSH's info blue, beside a still mark, as the card's light already moves.
+  '.dshc-with{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding-right:2px;font-size:12px;line-height:16px;font-weight:500;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));white-space:nowrap}',
+  '.dshc-tag-info [data-state=ongoing]{flex:none;color:inherit}',
+  '.dshc-tag-info{gap:5px;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));background:color-mix(in srgb,var(--dshc-info) 12%,transparent)}',
   '.dshc-upacts{display:flex;gap:6px}',
   '.dshc-upnote{margin:0;padding:0 10px 10px;font-size:12px;line-height:16px;color:var(--dshc-warn)}',
   '.dshc-up .dshc-cmd{margin:0 10px 10px}',
@@ -24,7 +27,16 @@ export const UPDATES_CSS = [
   '.dshc-ups{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px}',
   '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
+  '.dshc-up[data-with-agent]{border-color:color-mix(in srgb,var(--dshc-info) 55%,transparent)}',
   '.dshc-uphd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:8px 8px 8px 10px;background:var(--dshc-l1);border-bottom:1px solid var(--dshc-border)}',
+  // The light that travels round its border: a soft spot on the border's own path (so it follows the corners at an even
+  // pace), seen only through a ring as wide as the edge. It is a layer of its own (will-change), which costs a third less. Without offset-path, or with less motion asked for, the border stays still.
+  '.dshc-up[data-with-agent]{position:relative;overflow:visible}.dshc-up[data-with-agent] .dshc-uphd{border-radius:var(--dsw-radius-md,8px) var(--dsw-radius-md,8px) 0 0}',
+  '.dshc-light{display:none;position:absolute;inset:-1px;padding:2px;border-radius:calc(var(--dsw-radius-md,8px) + 1px);overflow:hidden;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}',
+  '.dshc-light::before{content:"";position:absolute;width:150px;height:150px;background:radial-gradient(closest-side,var(--dshc-info),transparent);offset-path:border-box;offset-rotate:0deg;will-change:transform;animation:dshc-light 3s linear infinite}',
+  '@keyframes dshc-light{to{offset-distance:100%}}',
+  '@supports (offset-path:border-box){@media (prefers-reduced-motion:no-preference){.dshc-light{display:block}}}',
+  '.dshc-up[data-with-agent] .dshc-uphd{background:color-mix(in srgb,var(--dshc-info) 10%,transparent)}',
   '.dshc-upt{font-weight:500;overflow-wrap:anywhere}',
   '.dshc-upid{color:var(--dshc-s);font-weight:400;margin-right:6px}',
   '.dshc-upmeta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 6px;font-size:12px;line-height:16px;color:var(--dshc-s)}',
@@ -110,15 +122,21 @@ export const readView = (data) => (!data || data.handover || !Array.isArray(data
   : { ...data, threads: data.threads.map((t) => (t.state === 'open' && t.messages.length && t.messages[t.messages.length - 1].from === 'user' ? { ...t, pending: {} } : t)) })
 /** The open asks of a board's steps: Map of step to thread. */
 export const boardAsks = (data, board) => new Map((data && data.threads ? data.threads : []).filter((t) => t.state === 'open' && t.step !== undefined && t.board === board).map((t) => [t.step, t]))
+/** Who such a step waits on instead. */
+export const agentWait = (ask) => 'the agent (' + ask.id + ')'
 /** The board with each step whose ask is with the agent waiting on the agent, not on the user. */
 export function withAsks(board, asks) {
   if (!board || !Array.isArray(board.tasks)) return board
-  return { ...board, tasks: board.tasks.map((t) => { const ask = asks.get(t.item); return ask && withAgent(ask) && t.waitingOn === 'user' ? { ...t, waitingOn: 'the agent (' + ask.id + ')' } : t }) }
+  return { ...board, tasks: board.tasks.map((t) => { const ask = asks.get(t.item); return ask && withAgent(ask) && t.waitingOn === 'user' ? { ...t, waitingOn: agentWait(ask) } : t }) }
 }
-/** This session's threads first, then what needs the user, then the newest. */
+/**
+ * This session's threads first, then asks before news, then the last posted. Nothing here
+ * changes when the user answers or the agent takes the answer, so a card stays where it is.
+ */
 export function orderThreads(threads, sessionId) {
-  const rank = (t) => (t.sessionId === sessionId ? 0 : 2) + (isAsk(t) ? 0 : 1)
-  return [...threads].sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt))
+  const rank = (t) => (t.sessionId === sessionId ? 0 : 2) + (t.fyi ? 1 : 0)
+  const posted = (t) => Number(t.id.slice(1))
+  return [...threads].sort((a, b) => rank(a) - rank(b) || posted(b) - posted(a))
 }
 
 /** Threads by the board they come from, in the given order; the ones without a board last. */
@@ -135,6 +153,8 @@ export const boardConversations = (ids, sessions) => (ids || []).filter((id) => 
 
 export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CommandBox, warnIcon }) {
   const h = React.createElement
+  /** DSH's own spinner; the words beside it say what it means. */
+  const spinner = (size = 12) => { const Dot = primitives() && primitives().StateDot; return Dot ? h(Dot, { state: 'ongoing', size }) : null }
   // The update a link asked for, until its card is drawn.
   let wanted
   const want = (id) => { wanted = id ? { id, at: Date.now() } : undefined }
@@ -246,7 +266,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('header', { className: 'dshc-uphd' },
         h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
         !open ? button('reopen', 'Reopen')
-          : !mine ? null
+          : !mine ? h('span', { className: 'dshc-with', role: 'status' }, h('span', { className: 'dshc-mk', 'data-mark': 'now', 'aria-hidden': true }), 'With the agent')
           : h('span', { className: 'dshc-upacts' }, t.unreachable ? button('close', 'Close anyway', 'Close it for good: no agent will check it') : null,
             t.fyi ? button('resolve', 'Got it') : button('resolve', 'Resolve', 'Tell the agent this is settled: it checks, then closes it')),
         h('span', { className: 'dshc-upmeta' },
@@ -268,7 +288,8 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
         h('textarea', { rows: 1, value: draft, placeholder: 'Reply…', 'aria-label': 'Reply to ' + t.id, onChange: (e) => setDraft(e.target.value),
           onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
         h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
-      error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null)
+      error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null,
+      withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true }) : null)
   }
 
   /** The threads of one session, or of every session (no sessionId), the open ones first. */
@@ -276,16 +297,15 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const [showDone, setShowDone] = React.useState(false)
     if (!data) return h('p', { className: 'dshc-msg', role: error ? 'alert' : undefined }, error ? 'Updates unavailable: ' + error : 'Loading updates…')
     const mine = data.threads.filter((t) => sessionId === undefined || t.sessionId === sessionId)
-    const open = orderThreads(mine.filter(threadWaits), sessionId)
-    const handed = mine.filter(withAgent)
-    const Dot = primitives() && primitives().StateDot
+    const open = orderThreads(mine.filter((t) => t.state === 'open'), sessionId)
     const done = mine.filter((t) => t.state !== 'open')
     const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
       openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
-    // HQ groups by board; one session's list needs none.
+    // HQ groups by board; one session's list needs none. A group's number leaves out what the agent has.
+    const count = (list) => list.filter((t) => !withAgent(t)).length || ''
     const cards = (list) => (sessionId === undefined && data.boardSessions
       ? groupByBoard(list).map((g) => h('section', { key: 'b:' + (g.board ?? ''), className: 'dshc-bgroup', 'data-board': g.board ?? '', 'aria-label': g.board ?? 'No board' },
-        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', h('span', null, g.threads.length)),
+        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', h('span', null, count(g.threads))),
         g.board === undefined ? null : h('div', { className: 'dshc-bs' }, boardConversations(data.boardSessions[g.board], sessions).map((id) => h('button', { key: id, type: 'button', className: 'dshc-uplink', 'data-conversation': id, title: 'Open this conversation, last updated ' + whenText(new Date(sessions[id].updatedAt).toISOString(), now), onClick: () => openSession(id) }, titles[id] || 'Untitled session'))),
         g.threads.map(card)))
       : list.map(card))
@@ -294,8 +314,6 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
       h('div', { className: 'dshc-ups' },
         open.length ? cards(open) : h('p', { className: 'dshc-agnote' }, 'Nothing needs you.'),
-        handed.length ? h('h2', { key: 'with', className: 'dshc-with', 'data-with-agent-group': handed.length }, Dot ? h(Dot, { state: 'ongoing', size: 12 }) : null, 'With the agent ' + handed.length) : null,
-        handed.map(card),
         done.length ? h('button', { type: 'button', className: 'dshc-done-h', 'aria-expanded': showDone, onClick: () => setShowDone(!showDone) }, chevIcon(showDone), 'Resolved ' + done.length) : null,
         showDone ? cards(done) : null))
   }
@@ -356,5 +374,5 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
         need ? h('span', { className: 'dshc-ic' }, warnIcon()) : null,
         h('span', { className: 'dshc-focus dshc-trunc' }, mode, mode && need + rest ? ' · ' : '', need ? h('span', { className: 'dshc-need' }, need) : null, rest), h('span', { className: 'dshc-go' }, 'Updates ›')))
   }
-  return { useUpdates, want, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine }
+  return { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine }
 }

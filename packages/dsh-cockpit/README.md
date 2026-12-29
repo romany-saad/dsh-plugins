@@ -85,14 +85,14 @@ The strip above the message box says what needs you, and opens it. On **Tasks**,
 
 ### After you answer
 
-Your answer wakes the agent, and the update moves to **With the agent**. The agent decides whether it is settled:
+Your answer wakes the agent. The update stays where it is and turns blue, with **With the agent** in its header and a light that travels round its border (it stands still when your system asks for less motion). It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
 
-- **Settled:** it closes the update with a one-line reason. The step goes on.
-- **Something is missing:** it replies there, and the update is back on your list. This is also how **Resolve** works: you say it is done, and the agent checks, for example that the PR is really merged.
+- **Settled:** it closes the update with a one-line reason, and the update goes to **Resolved**, at the bottom. The step goes on.
+- **Something is missing:** it replies there, and the update looks as before and waits for you again, in the same place. This is also how **Resolve** works: you say it is done, and the agent checks, for example that the PR is really merged.
 
-![Updates after Resolve: the agent could not confirm the merge and asks again, with Resolve and quick replies back; below, an answered question under With the agent](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates-with-agent.png)
+![Three updates: the middle one has been answered and is blue, with "With the agent" where Resolve was, a light on its border and no quick replies; the ones above and below still wait for you, in orange](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates-with-agent.png)
 
-If the agent stops without doing either, or DSH restarts, the update returns to your list with a note. If its conversation was archived or deleted, the update says so and offers **Close anyway**, which closes it without a check.
+If the agent stops without doing either, or DSH restarts, the update waits for you again, with a note. If its conversation was archived or deleted, the update says so and offers **Close anyway**, which closes it without a check.
 
 In the chat, your answers show as short cards, where the agent received them.
 

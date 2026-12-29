@@ -330,12 +330,43 @@ test('the list: an ask has Resolve and its command, news has Got it, an answered
   assert.match(card('U1').text, /gh pr merge 7/)
   assert.deepEqual(card('U2').buttons, ['Got it', 'Send'])
   assert.deepEqual(card('U3').buttons, ['Send'])
-  assert.equal(out.filter((n) => n.type === 'dot' && n.props.state === 'ongoing').length, 1, 'one spinner, on the group')
+  assert.match(card('U3').text, /^U3TU3With the agent/, 'where Resolve was, in words')
+  assert.ok(!out.some((n) => n.type === 'dot'), 'no spinner: the light round the card is what moves')
+  assert.deepEqual(['U1', 'U2', 'U3', 'U4', 'U5'].filter((id) => card(id).all.some((n) => n.props.className === 'dshc-light')), ['U3'])
+  assert.deepEqual(['U1', 'U3'].map((id) => card(id).all[0].props).map((p) => ['data-waiting' in p && p['data-waiting'], p['data-with-agent']]), [['', undefined], [undefined, '']], 'no orange border while the agent has it')
   assert.match(card('U3').text, /You marked this as resolved/)
   assert.deepEqual(card('U4').buttons, ['Close anyway', 'Resolve', 'Send'])
   assert.match(card('U5').text, /stopped without answering/)
-  assert.equal(out.find((n) => 'data-with-agent-group' in n.props).props['data-with-agent-group'], 1)
-  assert.ok(text.indexOf('TU3') > text.indexOf('With the agent 1'))
+  assert.ok(text.indexOf('TU4') < text.indexOf('TU3') && text.indexOf('TU3') < text.indexOf('TU1'), 'between the others')
+})
+
+test('answering or resolving moves no card and no board group; only a new update, or news that becomes an ask, does', () => {
+  const at = (n) => '2026-01-01T00:00:0' + n
+  const threads = [t('U1', { board: 'x' }), t('U2', { board: 'y' }), t('U3', { board: 'x' }), t('U10', { board: 'z' }), t('U11', { fyi: true, board: 'y' })].map((x) => ({ ...x, updatedAt: at(1) }))
+  const view = (list, hq = true) => {
+    const { out } = draw({ handover: true, threads: list, boardSessions: {} }, 'UpdatesView', hq ? { sessionId: undefined, titles: {}, sessions: {} } : {})
+    return [out.filter((n) => 'data-update' in n.props).map((n) => n.props['data-update']), out.filter((n) => 'data-board' in n.props).map((n) => n.props['data-board'])]
+  }
+  assert.deepEqual(view(threads), [['U10', 'U3', 'U1', 'U2', 'U11'], ['z', 'x', 'y']])
+  assert.deepEqual(view(threads, false)[0], ['U10', 'U3', 'U2', 'U1', 'U11'])
+  const said = [{ from: 'agent', text: 'x' }, { from: 'user', text: 'y' }]
+  for (const id of ['U1', 'U2', 'U3', 'U10', 'U11']) {
+    for (const more of [{ pending: { id: 'm' }, messages: said }, { returned: true, messages: said }, { messages: [...said, { from: 'agent', text: 'z' }] }]) {
+      // The host sends the last changed first.
+      const list = [{ ...threads.find((x) => x.id === id), ...more, updatedAt: at(9) }, ...threads.filter((x) => x.id !== id)]
+      for (const hq of [true, false]) assert.deepEqual(view(list, hq), view(threads, hq), id + ' ' + Object.keys(more)[0])
+    }
+  }
+  assert.equal(view([...threads, t('U12')], false)[0][0], 'U12')
+})
+
+test('a card with the agent is counted nowhere as waiting for the user', () => {
+  const data = { handover: true, boardSessions: {}, threads: [t('U1', { board: 'x' }), t('U2', { board: 'x', pending: { id: 'm' } }), t('U3', { board: 'y', pending: { id: 'n' } })] }
+  const { out, text } = draw(data, 'UpdatesView', { sessionId: undefined, titles: {}, sessions: {} })
+  assert.deepEqual(out.filter((n) => n.type === 'h2').map((n) => n.children.at(-1).children[0]), ['', 1], 'y has none, x has one')
+  assert.doesNotMatch(text, /Nothing needs you/)
+  assert.match(draw(data, 'TopBar', { tab: 'tasks' }).text, /^TasksUpdates1Inbox/)
+  assert.equal(draw(data, 'UpdatesStrip').text, 'Needs you: TU1Updates ›')
 })
 
 test('the tabs: Updates counts in orange, Inbox its open items in grey', () => {

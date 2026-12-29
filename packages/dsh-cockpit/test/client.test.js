@@ -175,6 +175,8 @@ test('a step waiting on the user: its next action in place, the orange mark, and
   const handed = draw({ ...ask, pending: { id: 'm' } })
   assert.equal(textOf(link(handed)), 'U5 is with the agent')
   assert.equal(mark(handed), 'waiting')
+  assert.match(cls(link(handed)), /dshc-tag-info/, 'blue, as its card')
+  assert.ok(!textOf(within(handed, '1')[0]).includes('Waiting on the agent'), 'said once')
   assert.ok(!textOf(handed.find((n) => 'data-overall' in n.props)).includes('needs you'))
   assert.ok(!link(draw({ ...ask, board: 'other' })), 'an ask of another board is not this step\'s')
 })
