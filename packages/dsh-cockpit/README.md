@@ -85,12 +85,12 @@ The strip above the message box says what needs you, and opens it. On **Tasks**,
 
 ### After you answer
 
-Your answer wakes the agent. The update stays where it is and turns blue, with **With the agent** in its header and a thin light in blue, green, yellow and red that travels slowly round its border, growing a little longer and shorter on the way (only the still blue border shows when your system asks for less motion). It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
+Your answer wakes the agent. The update stays where it is and turns into a pane of blue glass (a plain blue card when your system asks for less transparency), with **With the agent** in its header and a thin light in blue, green, yellow and red that travels slowly round its border, growing a little longer and shorter on the way (only the still blue border shows when your system asks for less motion). It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
 
 - **Settled:** it closes the update with a one-line reason, and the update goes to **Resolved**, at the bottom. The step goes on.
 - **Something is missing:** it replies there, and the update looks as before and waits for you again, in the same place. This is also how **Resolve** works: you say it is done, and the agent checks, for example that the PR is really merged.
 
-![Three updates: the middle one has been answered and is blue, with "With the agent" where Resolve was, a blue, green, yellow and red light on its border and no quick replies; the ones above and below still wait for you, in orange](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates-with-agent.png)
+![Three updates: the middle one has been answered and looks like blue glass, with "With the agent" where Resolve was, a blue, green, yellow and red light on its border and no quick replies; the ones above and below still wait for you, in orange](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates-with-agent.png)
 
 If the agent stops without doing either, or DSH restarts, the update waits for you again, with a note. If its conversation was archived or deleted, the update says so and offers **Close anyway**, which closes it without a check.
 

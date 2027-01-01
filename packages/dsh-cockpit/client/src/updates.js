@@ -42,6 +42,32 @@ const LIGHT_CSS = [
 ].join('\n')
 
 /**
+ * The card with the agent is a pane of blue glass: drawn behind its text (::before), so that it can fade in, and still. From the
+ * top layer down: a sheen that crosses it slantwise, in px so that it looks the same on a short and a tall card, a glow from
+ * inside at the lower right, and the tint, deepest at the top. The rim catches the light at the top and is darker at the bottom. What is set
+ * into the pane (your messages, the reply box, a command, code) is a lighter pane. No backdrop-filter: the page behind is plain.
+ * Each theme has its own numbers. Solid blue when less transparency or forced colours are asked for.
+ */
+const GLASS_CSS = [
+  '.dshc-up[data-with-agent]{--t1:20%;--t2:9%;--t3:16%;--tint:#2f74ff;--inner:rgb(120 180 255/.16);--sheen:.75;--rim:rgb(255 255 255/.95);--foot:rgb(40 100 220/.28);--halo:rgb(70 130 255/.10);--drop:rgb(40 100 230/.22);--pane:linear-gradient(rgb(255 255 255/.85),rgb(255 255 255/.55));--edge:rgb(50 110 230/.28);'
+    + '--dshc-s:color-mix(in srgb,var(--dsw-alias-label-secondary) 70%,var(--dshc-p));position:relative;isolation:isolate;overflow:visible;border-color:color-mix(in srgb,var(--dshc-info) 55%,transparent)}',
+  'body[data-ds-dark-theme] .dshc-up[data-with-agent]{--dshc-err:color-mix(in srgb,var(--dsw-alias-state-error-primary) 65%,var(--dshc-p));--t1:34%;--t2:17%;--t3:24%;--inner:rgb(70 140 255/.20);--sheen:.09;--rim:rgb(200 225 255/.42);--foot:rgb(0 0 0/.45);--halo:rgb(90 150 255/.14);--drop:rgb(30 90 255/.28);--pane:linear-gradient(rgb(190 215 255/.17),rgb(190 215 255/.09));--edge:rgb(190 215 255/.26)}',
+  '.dshc-up[data-with-agent]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;'
+    + 'background:linear-gradient(115deg,transparent 40px,rgb(255 255 255/var(--sheen)) 150px,rgb(255 255 255/calc(var(--sheen)*.35)) 206px,transparent 216px,transparent 234px,rgb(255 255 255/calc(var(--sheen)*.5)) 244px,transparent 300px),'
+    + 'radial-gradient(420px 160px at 85% 100%,var(--inner),transparent),'
+    + 'linear-gradient(170deg,color-mix(in srgb,var(--tint) var(--t1),transparent),color-mix(in srgb,var(--tint) var(--t2),transparent) 55%,color-mix(in srgb,var(--tint) var(--t3),transparent));'
+    + 'box-shadow:inset 0 1px 0 var(--rim),inset 0 -1px 0 var(--foot),inset 0 0 16px var(--halo),0 3px 9px -1px var(--drop)}',
+  '.dshc-up[data-with-agent] .dshc-uphd{background:none;border-color:var(--edge)}.dshc-up[data-with-agent] .dshc-with{color:color-mix(in srgb,var(--dshc-info) 50%,var(--dshc-p))}',
+  '.dshc-up[data-with-agent] :is(.dshc-upm[data-from=user]:not([data-claim]),textarea,.dshc-cmd,.dshc-upm :not(pre)>code){background:var(--pane) border-box}',
+  '.dshc-up[data-with-agent] :is(.dshc-upm[data-from=user]:not([data-claim]),.dshc-upm :not(pre)>code){box-shadow:inset 0 0 0 .5px var(--edge)}',
+  '.dshc-up[data-with-agent] :is(textarea,.dshc-cmd){border-color:var(--edge)}.dshc-up[data-with-agent] textarea::placeholder{color:var(--dshc-s)}',
+  '@media (prefers-reduced-motion:no-preference){.dshc-up[data-with-agent]::before{animation:dshc-glass .2s ease-out}}@keyframes dshc-glass{from{opacity:0}}',
+  '@media (prefers-reduced-transparency:reduce),(forced-colors:active){.dshc-up[data-with-agent]::before{background:color-mix(in srgb,var(--dshc-info) 10%,var(--dshc-l0));box-shadow:none}.dshc-up[data-with-agent]{--pane:var(--dshc-l0)!important}}',
+  // Forced colours would also paint the light's transparent frame.
+  '@media (forced-colors:active){.dshc-up .dshc-light{display:none}}',
+].join('\n')
+
+/**
  * Where the light is, is a share of the way round, so it would jump when the card grows (a message comes in) or the sidebar is
  * dragged. This moves it on or back in its round, before the page is drawn, so that it stays on the spot of the edge where it was.
  */
@@ -94,16 +120,14 @@ export const UPDATES_CSS = [
   '.dshc-ups{display:flex;flex-direction:column;gap:8px;padding:8px 12px 12px}',
   '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
-  '.dshc-up[data-with-agent]{border-color:color-mix(in srgb,var(--dshc-info) 55%,transparent)}',
   '.dshc-uphd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:8px 8px 8px 10px;background:var(--dshc-l1);border-bottom:1px solid var(--dshc-border)}',
   // The light that travels round its border: four soft spots in the Chrome icon's colours, one after the other on the
   // border's own path (so they follow the corners at an even pace) and close enough to run into each other. Only the spots
   // move, each a layer of its own; the glow is in the mask, which never changes: the edge itself in full, fading out a few
   // pixels to the outside and, on the straight parts, to the inside. Without the CSS it needs, or with less motion asked for,
   // the blue border stays still.
-  '.dshc-up[data-with-agent]{position:relative;overflow:visible}.dshc-up[data-with-agent] .dshc-uphd{border-radius:var(--dsw-radius-md,8px) var(--dsw-radius-md,8px) 0 0}',
+  GLASS_CSS,
   LIGHT_CSS,
-  '.dshc-up[data-with-agent] .dshc-uphd{background:color-mix(in srgb,var(--dshc-info) 10%,transparent)}',
   '.dshc-upt{font-weight:500;overflow-wrap:anywhere}',
   '.dshc-upid{color:var(--dshc-s);font-weight:400;margin-right:6px}',
   '.dshc-upmeta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 6px;font-size:12px;line-height:16px;color:var(--dshc-s)}',
