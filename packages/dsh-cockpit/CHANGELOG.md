@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0-rc.12
+
+The agent can now reach you when you are not following the chat, and what you answer stays with the work. The Board tab has three parts: **Tasks**, **Updates** and **Inbox**.
+
+- **Updates: messages to read later.** The agent writes them for someone who has not followed the chat. News closes with **Got it**. A question, or an *ask*, has quick replies, a reply box, **Resolve**, and a command to copy when there is one to run.
+- **Your answer wakes the agent, and the agent closes the ask.** It closes it, or replies with what is missing and the ask waits for you again. **Resolve** is checked against the work, for example that a pull request really was merged. If the agent stops without answering, or DSH restarts, the ask comes back to you with a note. If its conversation is archived or deleted, the ask says so and offers **Close anyway**. Your answers show as short cards in the chat.
+- **With the agent, an update looks like blue glass,** with a light travelling slowly round its border, and it stays in its place in the list.
+- **What you decide stays on the step,** in your own words: "You decided: …". While the step is in progress or next, every agent that works on the board gets it as a limit to work within, and is told not to ask again.
+- **A step waits on you only while an ask is open.** The agent can no longer mark a step as waiting on you without saying what it needs. The step shows **asks you: U5**, which opens the ask.
+- **HQ,** in the left sidebar, shows the updates of every session, grouped by board. On DSH 0.3 the entry also counts the ones that wait for you; DSH 0.2 has no place for that number.
+- **Unattended,** for one session or for all of them in HQ, tells agents to put news, results and questions in Updates and not to stop for you. What you ask in the chat is still answered in the chat.
+- **The Inbox has its own tab.** While items are open, a blue line on **Tasks** and **Updates** says how many, and opens it. A step made from an Inbox item shows "You wrote: …" with your text, also for items refined before this version. The text of such an item can no longer be changed or deleted while its step is there; **Clear** still hides it.
+- **Removed: the Needs you section** at the top of the Board tab. What needs you is now in **Updates** and on the strip above the message box, and a step's ready command is in its details.
+
+**Known issue.** When you reopen an ask that was settled, or reply in it, the ask is open again but its step stays as it was, for example ready to do next. The agent may start that step before you have your answer.
+
+**Upgrading.**
+
+- Restart DSH after the update: reloading the page is not enough.
+- Your boards keep working. Steps in a board file can now have `decisions`, and the updates are in a new file beside the boards, `updates.json`.
+- Steps that already wait on you stay as they are. The agent is told about them every turn until it posts a proper ask or stops marking them as waiting.
+- You can go back to 0.6.0-rc.11. It reads and changes the same boards and keeps the decisions in them without showing them, and it leaves `updates.json` alone, so your updates are there again when you return. Asks you left open have no place on its screens, and it cannot put back a step that was removed if the step has decisions.
+
 ## 0.6.0-rc.11
 
 - **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it. `engines.dsh` is now `>=0.2.1-rc.2 <0.4.0-0`. You see no change: the screens are the same as before. Boards you have keep working.

@@ -1,7 +1,7 @@
 // The board files (design section 4): one versioned JSON file per key,
 // written by temp + fsync + rename + directory fsync. No DSH imports.
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 export const FORMAT = 'dsh-cockpit.board'
@@ -121,6 +121,7 @@ export function changesRecord(current, next) {
  */
 export function createStore({ dataDir, now = () => new Date().toISOString() }) {
   const tails = new Map()
+  let bound = { at: undefined, map: new Map() }
   const serial = (key, fn) => {
     const run = (tails.get(key) ?? Promise.resolve()).then(fn, fn)
     tails.set(key, run.then(() => {}, () => {}))
@@ -159,6 +160,23 @@ export function createStore({ dataDir, now = () => new Date().toISOString() }) {
       } catch {
         return undefined
       }
+    },
+    /** Every session's board: Map of session id to key. Read again only when a binding was written, which changes the folder's time. */
+    async readBindings() {
+      const dir = join(dataDir, 'sessions')
+      const at = await stat(dir).then((s) => s.mtimeMs, () => undefined)
+      if (at === undefined) return new Map()
+      if (at !== bound.at) {
+        const map = new Map()
+        for (const name of await readdir(dir)) {
+          if (name.startsWith('.') || !name.endsWith('.json')) continue
+          const sessionId = decodeURIComponent(name.slice(0, -5))
+          const key = await this.readBinding(sessionId)
+          if (key !== undefined) map.set(sessionId, key)
+        }
+        bound = { at, map }
+      }
+      return bound.map
     },
     writeBinding: (sessionId, key) => writeJsonAtomic(bindingFile(dataDir, sessionId), { version: 1, key }),
   }

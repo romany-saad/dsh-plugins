@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as plugin from '../index.js'
-import { METHODS, ROUTES, createRouteHandlers } from '../lib/route.js'
+import { METHODS, ROUTES, UPDATES_ROUTE, createRouteHandlers } from '../lib/route.js'
 import { driftConfigured, resolveConfig } from '../lib/config.js'
 import { boardTree } from '../lib/tree.js'
 import { createConnectionHost, guestPeer } from './connection-host.mjs'
@@ -145,10 +145,10 @@ async function mounted(config = {}) {
   return { ...h, ...host, fork }
 }
 
-test('the plugin registers the three routes on the host connection, GET and HEAD, and never on the raw web server', async () => {
+test('the plugin registers its routes on the host connection, read-only for the board, and never on the raw web server', async () => {
   const { service, webRoutes, fork } = await mounted()
-  assert.deepEqual([...service().fetchRoutes.keys()].sort(), Object.values(ROUTES).sort())
-  for (const r of service().fetchRoutes.values()) assert.deepEqual([...r.methods], METHODS)
+  assert.deepEqual([...service().fetchRoutes.keys()].sort(), [...Object.values(ROUTES), UPDATES_ROUTE].sort())
+  for (const [path, r] of service().fetchRoutes) assert.deepEqual([...r.methods], path === UPDATES_ROUTE ? ['GET', 'POST'] : METHODS)
   assert.deepEqual(METHODS, ['GET', 'HEAD'])
   assert.deepEqual(webRoutes, [])
   await fork.dispose()
@@ -205,7 +205,7 @@ test('refusals: route.enabled false registers no routes, and the tools still reg
   await fork.dispose()
   const { ctx: toolsCtx, tools } = createHost()
   await start(toolsCtx, { route: { enabled: false } })
-  assert.equal(tools.size, 6)
+  assert.equal(tools.size, 7)
 })
 
 test('tools.enabled false keeps the routes; a bad config registers neither', async () => {
@@ -238,7 +238,7 @@ test('the view follows the tools: a board the hub opens and changes shows on the
   await start(ctx, {})
   assert.equal((await (await conn.request(ROUTES.view + '?sessionId=hub')).json()).key, null)
   await tools.get('board_open').execute({ key: 'live' }, exec('hub'))
-  await tools.get('board_add').execute({ what: 'first', waitingOn: 'owner' }, exec('hub'))
+  await tools.get('board_add').execute({ what: 'first', waitingOn: 'CI' }, exec('hub'))
   const v = await (await conn.request(ROUTES.view + '?sessionId=hub')).json()
   assert.equal(v.key, 'live')
   assert.equal(v.board.revision, 2)

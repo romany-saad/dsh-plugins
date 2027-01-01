@@ -126,7 +126,7 @@
         },
         "waitingOn": {
           "type": "string",
-          "description": "Who or what a waiting task waits on. 'user', in any case, puts the task in Needs you."
+          "description": "Who or what a waiting task waits on. 'user', in any case, means the user must act; the plugin sets it when an ask linked to the task is posted, and clears it when the ask is resolved."
         },
         "readyCommand": {
           "type": "string",
@@ -176,6 +176,20 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
+          }
+        },
+        "decisions": {
+          "type": "array",
+          "description": "What the user decided in updates linked to this task: limits to work within. Written by the plugin when the update is resolved: the user's own words, from the messages the agent picked.",
+          "items": {
+            "type": "object",
+            "required": ["update", "question"],
+            "properties": {
+              "update": { "type": "string", "description": "The update's id, such as 'U5'." },
+              "question": { "type": "string" },
+              "answer": { "type": "string", "minLength": 1, "description": "The user's words, as written. Absent when they resolved the update without answering: the choice was left to the agent." },
+              "at": { "type": "string" }
+            }
           }
         },
         "updatedAt": {

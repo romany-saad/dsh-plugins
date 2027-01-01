@@ -169,6 +169,19 @@ export const waitsOnUser = (task) => ['user', 'owner'].includes(text(task.waitin
 /** The open tasks (not done, not dropped) whose waitingOn is the user. Nothing else is guessed. */
 export const needsYou = (tasks) => tasks.filter((t) => !closed(t.status) && waitsOnUser(t))
 
+/** A task's decisions that can be shown (a hand-written file may hold anything). */
+export const decisionsOn = (task) => (Array.isArray(task?.decisions) ? task.decisions : []).filter((d) => d && typeof d.update === 'string' && typeof d.question === 'string')
+/** 'You decided: "No, leave it" (U5: Keep old links?)'; without an answer, the choice was left to the agent. */
+export const decisionText = (d, who = 'You') => (text(d.answer) ? who + ' decided: "' + d.answer.trim().replace(/\s+/g, ' ') + '"' : who + ' left it to the agent') + ' (' + d.update + ': ' + d.question + ')'
+
+/**
+ * The Inbox items a step was refined from, with the user's text: derived from the
+ * items' own links, so every item counts, cleared ones too. [{ inbox: 'i3', text }]
+ */
+export const wroteOn = (board, item) => (Array.isArray(board?.inbox) ? board.inbox : []).filter((i) => i && typeof i.id === 'string' && text(i.text) && Array.isArray(i.refinedInto) && i.refinedInto.includes(item)).map((i) => ({ inbox: i.id, text: i.text.trim() }))
+/** 'You wrote: "dark mode for the strip" (i3)'. */
+export const wroteText = (w, who = 'You') => who + ' wrote: "' + w.text.replace(/\s+/g, ' ') + '" (' + w.inbox + ')'
+
 /** nextAction, why and startWhen, present and each text once, in that order. */
 export function notes(task) {
   const out = []
@@ -327,6 +340,8 @@ export function boardRows(board, options = {}) {
       startWhen: text(task.startWhen),
       branch: text(task.branch),
       worktree: text(task.worktree),
+      decisions: decisionsOn(task),
+      wrote: wroteOn(board, task.item),
       reported,
     }
   })
@@ -398,13 +413,14 @@ const DETAIL_KEY = { next: 'Next', why: 'Reason', 'start when': 'Start when' }
  * - mark: STATUS_MARK; wrap: open titles wrap, closed ones truncate;
  * - indent: 16 px steps in the title cell below the parent row; elbow from depth 2;
  * - pr: "PR #892", linked by prUrl when there is one;
- * - line: the one meta line of an open row not in Needs you: "Waiting on CI"
+ * - line: the one meta line of an open row: "Waiting on CI"
  *   on a row waiting on someone other than the user, else its first note
  *   (nextAction as written, "Start when: …", "Reason: …");
  * - blockedBy, ready, needsYou; problems: each flag's text, in place;
  * - reported: the drift tag ("reported: done") and its note;
  * - detail: [{ key, value, mono }] (the other notes, waiting on, model, branch, worktree);
- * - command: the ready command, unless the row is in Needs you (its card has it);
+ * - wrote, decisions: the user's words it came from and what they decided, on an open row; a closed row has them in detail;
+ * - command: the ready command;
  * - expandable: detail, a command or a drift note to show.
  * @param {ReturnType<typeof boardRows>[number]} row
  * @param {object[]} [flags]
@@ -413,7 +429,7 @@ export function rowCells(row, flags = []) {
   const parent = Boolean(row.progress) && row.depth === 0
   const other = row.waitingOn && !waitsOnUser(row) ? row.waitingOn : undefined
   const waitsOn = row.status === 'waiting' && other ? other : undefined
-  const open = !row.closed && !row.needsYou
+  const open = !row.closed
   const line = open && waitsOn ? 'Waiting on ' + waitsOn
     : open && row.line ? NOTE_LABEL[row.lineLabel] + row.line : undefined
   const notesLeft = row.line && (!line || waitsOn) ? [{ label: row.lineLabel, text: row.line }, ...row.others] : row.others
@@ -423,7 +439,11 @@ export function rowCells(row, flags = []) {
   if (row.branch) detail.push({ key: 'Branch', value: row.branch, mono: true })
   if (row.worktree) detail.push({ key: 'Worktree', value: row.worktree, mono: true })
   if (row.reported?.note) detail.push({ key: 'Reported', value: row.reported.status + ': ' + row.reported.note, mono: false })
-  const command = row.needsYou ? undefined : row.readyCommand
+  const said = row.decisions.map((d) => decisionText(d))
+  const wrote = row.wrote.map((w) => wroteText(w))
+  if (row.closed && wrote.length) detail.push({ key: 'From inbox', value: wrote.join(' · '), mono: false })
+  if (row.closed && said.length) detail.push({ key: 'Decisions', value: said.join(' · '), mono: false })
+  const command = row.readyCommand
   return {
     item: row.item,
     parent,
@@ -436,6 +456,8 @@ export function rowCells(row, flags = []) {
     prUrl: row.prUrl,
     progress: parent ? row.progress : undefined,
     line,
+    wrote: open ? wrote : [],
+    decisions: open ? said : [],
     needsYou: row.needsYou,
     blockedBy: row.blockedBy,
     ready: row.ready,
@@ -613,10 +635,7 @@ export function driftWords(state) {
 /**
  * The strip: whole-board leaf segments and counts, including standalone
  * top-level tasks without double-counting parent containers, and one focus.
- * - 'needs you' when an open task waits on the user: text "Needs you: <its
- *   nextAction as written, else its title>", its readyCommand for Copy and
- *   its item; with two or more, "2 need you", no command, the first item.
- * - else 'normal', with focus, in tree order, the first present of: a task
+ * focus is, in tree order, the first present of: a task
  *   that is blocked, naming each blocker and its status ("#887 blocked by
  *   #886 (waiting)"); the tasks in progress ("in progress: #885 Work
  *   reports", "2 in progress: #885, #886"); else none. A parent row (a
@@ -631,24 +650,16 @@ export function stripModel(board, rows = boardRows(board)) {
   const ref = (r) => shortRef(r, home) ?? r
   const bar = boardSegments(board, rows, undefined)
   const base = { key: text(board?.key), bar, done: progressText({ done: bar.done, dropped: bar.dropped, total: bar.total }) }
-  const mine = rows.filter((r) => r.needsYou)
-  if (mine.length) {
-    const first = mine[0]
-    const ask = text(byItem.get(first.item)?.nextAction) ?? first.title
-    return mine.length === 1
-      ? { ...base, kind: 'needs you', item: first.item, title: first.title, text: 'Needs you: ' + ask, command: first.readyCommand }
-      : { ...base, kind: 'needs you', item: first.item, title: first.title, text: mine.length + ' need you' }
-  }
   // The parent rows (top rows with children) are not candidates: their tasks are.
   const open = rows.filter((r) => !r.closed && !(r.depth === 0 && r.progress))
   for (const r of open) {
     const blockers = blockerTexts(r, byItem.get(r.item), byItem, ref)
-    if (blockers.length) return { ...base, kind: 'normal', item: r.item, focus: ref(refOf(byItem.get(r.item))) + ' blocked by ' + blockers.join(', ') }
+    if (blockers.length) return { ...base, item: r.item, focus: ref(refOf(byItem.get(r.item))) + ' blocked by ' + blockers.join(', ') }
   }
   const now = open.filter((r) => r.status === 'now')
-  if (now.length === 1) return { ...base, kind: 'normal', item: now[0].item, focus: 'in progress: ' + shortTitle(byItem.get(now[0].item), home) }
-  if (now.length) return { ...base, kind: 'normal', item: now[0].item, focus: now.length + ' in progress: ' + now.map((r) => ref(refOf(byItem.get(r.item)))).join(', ') }
-  return { ...base, kind: 'normal' }
+  if (now.length === 1) return { ...base, item: now[0].item, focus: 'in progress: ' + shortTitle(byItem.get(now[0].item), home) }
+  if (now.length) return { ...base, item: now[0].item, focus: now.length + ' in progress: ' + now.map((r) => ref(refOf(byItem.get(r.item)))).join(', ') }
+  return base
 }
 
 /** "#885 Work reports": the title with its issue short (titleParts). */
@@ -656,17 +667,14 @@ const shortTitle = (task, parent) => { const p = titleParts(task ?? {}, parent);
 
 /**
  * The strip as one line, its accessible name and the shape the design gives:
- * "sim-883 · 4 of 6 done · #887 blocked by #886 (waiting) · Board ›", or
- * "⚠ Needs you: merge PR #902 · Copy command · Board ›".
+ * "sim-883 · 4 of 6 done · #887 blocked by #886 (waiting) · Board ›".
  */
 export function stripText(m) {
-  if (m.kind === 'needs you') return ['⚠ ' + m.text, m.command ? 'Copy command' : '', 'Board ›'].filter(Boolean).join(' · ')
   return [m.key, m.done, m.focus, 'Board ›'].filter(Boolean).join(' · ')
 }
 
-/** The strip's tooltip: what it says in full, with the needs-you task's title. */
+/** The strip's tooltip: what it says in full. */
 export function stripTitle(m) {
-  if (m.kind === 'needs you') return '⚠ ' + m.text + (m.title && m.text.startsWith('Needs you:') ? ' (' + m.title + ')' : '') + ' · ' + m.done
   return [m.key, m.done, m.focus].filter(Boolean).join(' · ')
 }
 

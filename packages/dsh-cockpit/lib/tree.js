@@ -1,7 +1,7 @@
 // Draw a board's tasks as a tree (design section 3). No DSH imports. The row
 // text, the flags and the problems come from lib/rows.js.
 import { inboxOf, inboxText } from './inbox.js'
-import { blockedText, boardFlags, boardRows, flagText, problems, progressText, reportedText } from './rows.js'
+import { blockedText, boardFlags, boardRows, decisionText, flagText, problems, progressText, reportedText, wroteText } from './rows.js'
 
 export { boardFlags, flagText, problems }
 
@@ -38,6 +38,8 @@ export function boardTree(board, options = {}) {
     if (r.blockedBy.length) suffix.push(blockedText(r.blockedBy))
     else if (r.after.length) suffix.push('after ' + r.after.join(', '))
     if (r.reported) suffix.push(reportedText(r.reported))
+    for (const w of r.wrote) suffix.push(wroteText(w, 'user'))
+    for (const d of r.decisions) suffix.push(decisionText(d, 'user'))
     for (const f of flagsOf.get(r.item) ?? []) suffix.push('! ' + flagText(f))
     return { prefix, suffix: suffix.join('   ') }
   })

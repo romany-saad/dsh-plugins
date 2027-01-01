@@ -2,32 +2,34 @@
 
 A task board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) sessions: the plan for work that takes several steps, from one change across a few files to an effort coordinated across many pull requests. The board is a tree of steps, each linked to its issue and PR, kept as a local file that you and your scripts can read.
 
-![The Board tab: whole-board progress with a key of each state, a Needs you card with Hide, separate parent sections with local progress, and standalone tasks](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/board-tab.png)
+![The Board tab's Tasks: the blue line "You have 3 items in your inbox", whole-board progress with a key of each state, a step marked orange with "asks you: U1", and a step that shows what you wrote and what you decided](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/board-tab.png)
 
 ## What you get
 
-- **Six board tools** for the agent: open a board, read it, add steps, update them, keep its Inbox, and map the project process.
-- **An Inbox** for rough ideas noted for later, kept on the board but outside its steps until they are refined.
+- **Six board tools** for the agent: open a board, read it, add steps, update them, keep its Inbox, and map the project process. A seventh writes updates.
+- **Updates**: short messages the agent writes for you when you are not following the chat. It asks for what only you can give, you answer with a click or a reply, and your words are kept on the step as a limit it works within.
+- **HQ**, in the left sidebar: the updates of every session in one place, and one switch to leave all sessions **unattended**.
+- **An Inbox** for rough ideas noted for later, in a tab of its own, outside the steps until they are refined. The steps an idea becomes keep your words.
 - **The `cockpit-refine` and `cockpit-process` skills**, which turn ideas into requirements and discover the project development process.
 - **Per-project process map** in `.dsh/cockpit/process.yml`: ordered stages, exit checks, skills, and compact/expanded stage tracks on tasks.
-- **The Board tab** in the web GUI's right sidebar: whole-board progress with a count of each state, a "Needs you" list you can hide, separate sections for each top-level parent and its children, and a Standalone tasks section. Each parent has its own local progress. Each step shows its status mark, what blocks it, and links to its PR and issue; hover a mark for its status and a title for the step id. It uses DSH's own icons and status marks, in the light and dark themes. A **Graph** view draws the same steps as a diagram of parents and dependencies.
-- **A progress strip** above the chat input: how far the board is, and what is blocked or needs you.
+- **The Board tab** in the web GUI's right sidebar: whole-board progress with a count of each state, separate sections for each top-level parent and its children, and a Standalone tasks section. Each parent has its own local progress. Each step shows its status mark, what blocks it, the question it waits on you for, what you decided, and links to its PR and issue; hover a mark for its status and a title for the step id. It uses DSH's own icons and status marks, in the light and dark themes. A **Graph** view draws the same steps as a diagram of parents and dependencies.
+- **Strips** above the chat input: how far the board is and what is blocked, and what needs you.
 - **A card per board tool call** in the chat.
 - **A small reader** for scripts, with no DSH needed.
 
-The panel and the strip only show the board. They run no command and change nothing. The Inbox's buttons send a request to the agent, and the agent makes the change.
+The panel and the strips run no command and do not change the board. Your answers and the Inbox's buttons go to the agent, and the agent makes the change.
 
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.11
+dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.12
 ```
 
-If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.11&path:packages/dsh-cockpit'`.
+If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.12&path:packages/dsh-cockpit'`.
 
 The Board tab, the strip and the chat cards need a profile with `@deepseek-ai/dsh-web-app`, such as `web`.
 
-It needs DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line, and is tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4.
+It needs DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line, and is tested with DSH 0.2.2-rc.5 and 0.3.0-rc.5.
 
 ## Configure
 
@@ -61,12 +63,63 @@ Cockpit asks the agent to plan any work that takes several steps on a board, in 
 
 This is guidance in the agent's instructions, not automatic tracking: check the board and correct it when needed. You can also ask for a board by name. Child sessions have separate bindings.
 
-- **Open a board** with a key, such as `bosla-883`, and optionally the parent ticket. The session stays bound to it, also after a resume.
+- **Open a board** with a key, such as `shop-883`, and optionally the parent ticket. The session stays bound to it, also after a resume.
 - **Add steps**, each with what it is and its issue or PR. `parent` puts a step under another; `dependsOn` lists steps that come first, so a step shows as blocked until they are done or dropped. Both must name steps already on the board: the agent adds a step first, then links others to it.
 - **Update a step** as the work moves: `next`, `now`, `waiting`, `done` or `dropped`, and a next action.
-- **Needs you:** a step with `waitingOn: user` shows in the "Needs you" list and on the strip, with its next action, and its `readyCommand` to copy when it has one.
+- **Wait** for someone: `waitingOn` names a person, role or system, such as `reviewer` or CI. A step waits on you only while an update asks you for something (see Updates); the agent cannot mark it as waiting on you without asking.
 
-Use `user` when a step needs your action, and a name or specific role such as `reviewer` for someone else. Process-map stages likewise use `who: user` for your actions. Existing boards and process maps using the older `owner` value still work; no manual migration is needed.
+Process-map stages use `who: user` for your actions. Existing boards and process maps using the older `owner` value still work.
+
+## Updates
+
+The Board tab has three parts: **Tasks**, the steps; **Updates**, messages the agent writes for you to read later, without having followed the chat; and **Inbox**, your own ideas for later (see Inbox). Each update has an id, such as U5, that you and the agent can use to refer to it.
+
+![The Updates list: a question with two quick replies, one marked suggested; a request to merge a PR with its command and Copy; and a piece of news with Got it](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates.png)
+
+- **An ask** needs something from you: a decision, a limit or an action. It has an orange border. Click a quick reply, write your own, or press **Resolve** when it is settled. A command to run has a **Copy** button; Cockpit never runs it.
+- **News** needs nothing back. **Got it** closes it at once, without waking the agent. You can still reply.
+
+The strip above the message box says what needs you, and opens it. On **Tasks**, the step that waits has an orange mark and **asks you: U5**, which opens the update.
+
+![The strips above the message box: "Needs you" with the question, which opens Updates, and the board's progress with Board ›](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/strip.png)
+
+### After you answer
+
+Your answer wakes the agent. The update stays where it is and turns into a pane of blue glass, with **With the agent** in its header and a light in blue, green, yellow and red that travels slowly round its border; it keeps still when your system asks for less motion. It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
+
+- **Settled:** it closes the update with a one-line reason, and the update goes to **Resolved**, at the bottom. The step goes on.
+- **Something is missing:** it replies there, and the update looks as before and waits for you again, in the same place. This is also how **Resolve** works: you say it is done, and the agent checks, for example that the PR is really merged.
+
+![Three updates: the middle one has been answered and looks like blue glass, with "With the agent" where Resolve was, a blue, green, yellow and red light on its border and no quick replies; the ones above and below still wait for you, in orange](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates-with-agent.png)
+
+If the agent stops without doing either, or DSH restarts, the update waits for you again, with a note. If its conversation was archived or deleted, the update says so and offers **Close anyway**, which closes it without a check.
+
+In the chat, your answers show as short cards, where the agent received them.
+
+![The chat: "You marked U1 as resolved" on one line, and the reply to U3 as a card with its question](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/chat-answers.png)
+
+### What you decided
+
+When an ask of a step is settled, the answer that later work must respect stays on that step, in your own words: *You decided: "Show popular products when nothing is found" (U3: What should the search page show when a search finds nothing?)*. Every agent that works on the board gets the decisions of the steps in progress and next, as limits to work within, and is told not to ask again. The agent picks which of your messages to keep, and keeps your last one if it picks none, so a side question such as "What does this cost?" or a plain "Done" need not end up there. It can only pick: the text is always yours. If you resolved a question without answering it, the step says you left it to the agent.
+
+### Unattended
+
+Turn on **Unattended** at the top of the Board tab when you will not follow the chat. The agent then puts news, results and its questions in updates, does not stop to wait for you, and goes ahead with its own suggestion when that is easy to undo. When you ask something in the chat, you still get the answer there. The mode stays on until you turn it off.
+
+### HQ
+
+**HQ** in the left sidebar lists the updates of all sessions, grouped by board, with links to the conversations. On DSH 0.3, its number counts what is on your list; DSH 0.2 shows no number there. **All sessions unattended** turns the mode on everywhere.
+
+![HQ: the switch for all sessions, then each board's updates with links to its conversations; the sidebar entry counts three](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/hq.png)
+
+### Limits
+
+- Each reply or **Resolve** on an ask starts a turn of the agent, which uses your model's quota like any message.
+- If the agent hands a check to a subagent and ends its turn, the update comes back to you with the note before the result is in.
+- A reply you send while the agent is in the middle of a step shows in the chat as plain text, with its instructions to the agent, until the agent reads it.
+- **Known issue:** if you reopen a settled ask, or reply in it, its step stays as it was, for example ready to do next, while the ask is open again. The agent may start the step before you have your answer.
+- **Resolved** lists the 50 updates closed last, over all sessions. Older ones stay in the file.
+- A turn sees up to 20 decisions of the open steps, each cut at 400 characters; the board has all of them.
 
 ## Keep this session free: `/cockpit-delegate`
 
@@ -82,20 +135,22 @@ Say "stop delegating" to go back to normal. The agent can also load the skill wh
 
 ## Inbox
 
-When an idea comes up that isn't for now, say so in the chat: "item for later: dark mode for the strip", "todo next: …", "add to the inbox: …". The agent writes it to the board's **Inbox** as you said it and carries on with the current work. If the session has no board yet, the first item opens one, named after the session. You can also type an item into **Add item…** on the Board tab.
+When an idea comes up that isn't for now, say so in the chat: "item for later: dark mode for the strip", "todo next: …", "add to the inbox: …". The agent writes it to the board's **Inbox** as you said it and carries on with the current work. If the session has no board yet, the first item opens one, named after the session. You can also type an item into **Add item…** on the **Inbox** tab.
 
-Inbox items aren't steps. They don't count in progress, nothing can depend on them, and the strip only says "1 in inbox". They become steps when you refine them.
+Inbox items aren't steps. They don't count in progress, nothing can depend on them, and nothing there waits for you, so the tab's count is grey. While items are open, a blue line on top of **Tasks** and **Updates** says how many, and opens the Inbox; so does "1 in inbox" on the strip. They become steps when you refine them.
 
-![The Board tab's Inbox above the steps: an item refined into step 2 with grill-me, with Clear; an open item with Refine; and Add item…](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/inbox-tab.png)
+![The Inbox tab: three open items with Refine, an item refined into step 9 with Clear, Refine all, and Add item…](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/inbox-tab.png)
 
 ### Refining items into steps
 
 Type `/cockpit-refine` to refine every open item, or `/cockpit-refine i3 i5` for some of them; **Refine** on an item does the same. The `cockpit-refine` skill then:
 
 1. reads the board and finds what each item relates to: a parent, steps it depends on or blocks, and anything that already covers it;
-2. closes the gaps (goal, scope, acceptance, relations, risks), asking you only what it can't work out;
+2. closes the gaps (goal, scope, acceptance, relations, risks), asking you only what it can't work out: in the chat, or in an update when you are away or the session is unattended;
 3. proposes the steps the items become, in board terms, and waits for your yes;
 4. writes them, each linked to the items it came from, so an item shows "refined → 12, 13".
+
+The steps show what you wrote, word for word: *You wrote: "when nothing is found the page looks broken, show people something useful" (i1)*. Every agent that works on the board gets those words with the step. They stay after **Clear**, so an item that became a step can no longer be reworded or deleted while the step is there. An answer you give while refining is not kept separately: the agent writes it into the step's reason.
 
 **Your own skill for the analysis.** `/cockpit-refine i3 using grill-me`, or `inbox.refineSkill` in the config, hands step 2 to another skill in your catalog, such as one that interviews you or writes specs. Cockpit stays in charge of the board: the other skill decides how to analyse and what to ask, and Cockpit decides what gets written and where. An item that needs research rather than your answers can go to a subagent, which returns its analysis; the session writes the steps.
 
@@ -108,8 +163,6 @@ On the Board tab, a refined or dropped item has **Clear**, which hides it from t
 The strip above the message box shows progress across the whole board: one segment per leaf step (a step with no children), including standalone top-level steps. Parents are not counted again, so a completed group cannot hide a waiting step elsewhere on the board. Done and dropped are counted separately. The **Whole board** bar, the first card above the sections, uses the same counts as the strip, and both put their segments in the order the sections are drawn. It lines up with every parent's bar, and a key under it counts each state. A bar with too many steps for its width shows one run per state instead of its segments, so it still reads how much is done, moving, waiting and left. Below it, each top-level parent and its subtree occupy a separate bordered section; root steps without children appear under **Standalone tasks**. Each parent's local bar counts only its direct children, so its count can differ from the whole-board total. Above 24 leaf steps, the strip uses one continuous bar of those runs. On a desktop-width strip the bar is wider, growing with the number of steps up to a quarter of the strip.
 
 ![Whole-board progress: 3 of 4 done, including a waiting standalone step outside the completed parent](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/strip-whole-board.png)
-
-**Needs you** at the top of the tab has **Hide** and **Show**; hidden, it keeps one line with the count. The choice is kept in this browser.
 
 ### Agents view
 
@@ -165,10 +218,6 @@ The value is a fixed snapshot: re-read the board before acting on it. Actions ca
 
 ![The Board tab's graph view: each parent a box holding its steps, dependencies as dashed lines, the step that needs you outlined in orange, and the whole-board bar with its key above](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/board-graph.png)
 
-When a step needs you, the strip shows its next action. **Copy command** copies that step's `readyCommand`, and **Board ›** opens the Board tab.
-
-![The progress strip above the message box: a segment per step, the step that needs you, Copy command and Board ›](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/strip.png)
-
 Each board tool call shows as a one-line card in the chat, under **Called tools**.
 
 ![Two board tool cards in the chat: open search-v2, and add docs with its status and dependency](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/tool-cards.png)
@@ -177,7 +226,7 @@ Each board tool call shows as a one-line card in the chat, under **Called tools*
 
 ```js
 import { readBoard, boardTree } from '@rs-dsh/dsh-cockpit/reader'
-const board = await readBoard('bosla-883')
+const board = await readBoard('shop-883')
 console.log(boardTree(board).tree)
 ```
 
