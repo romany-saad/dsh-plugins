@@ -72,6 +72,20 @@ test('a reply is delivered to the owning session and reopens the thread', async 
   assert.equal(view.threads[0].state, 'open')
 })
 
+test('two DSH processes on one home keep each other\'s threads, and an answer lost with a stopped one stays returned', async () => {
+  const one = await make()
+  await one.tool(question, exec('a'))
+  const two = await make(one.dataDir)
+  await two.tool(question, exec('b'))
+  assert.equal((await one.tool(question, exec('a'))).thread.id, 'U3', 'no id is given twice')
+  assert.deepEqual(two.updates.view('b').threads.map((t) => t.id).sort(), ['U1', 'U2', 'U3'])
+  // one is at work on an answer and stops: a process started after that gives it back, whatever two writes later.
+  await one.updates.userReply('U1', 'Redirect', 'm1')
+  const three = await make(one.dataDir)
+  await two.tool(question, exec('b'))
+  assert.deepEqual([three.updates.get('U1').pending, three.updates.get('U1').returned], [undefined, true])
+})
+
 test('an unreadable file is reported and never overwritten', async () => {
   const { dataDir, updates } = await make()
   await writeFile(updates.file, 'broken')

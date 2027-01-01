@@ -1,8 +1,9 @@
-// The read routes the Cockpit tab uses (design sections 5 and 8). They are
+// The routes the Cockpit tab uses (design sections 5 and 8). They are
 // exact Fetch routes on the host connection (ctx.connection.fetch), which
 // answers 403 to any Peer that is not the owner before a route runs, and sits
 // behind the launch-token cookie and the Host/Origin checks. The raw web
-// server has none of that, so nothing here registers on it. GET and HEAD only.
+// server has none of that, so nothing here registers on it. GET and HEAD
+// only, but for the user's own actions in Updates.
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -115,15 +116,7 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
   }
 }
 
-/**
- * Register the routes on the host connection: call it with the context of
- * ctx.inject(['connection'], …), so they go when that context or the
- * connection does. HEAD answers GET's status and headers without the body.
- * An unexpected error is a 500 that names only its code, not the paths in
- * its message.
- * @param {import('@deepseek-ai/cordis').Context} ctx
- * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
- */
+/** The Updates route: the threads and the switch, and the user's reply, resolve, reopen and close. */
 export function createUpdatesHandler({ updates, asks, deliver, bindings = async () => new Map(), signal = async () => {} }) {
   // A thread written before its session opened a board takes the one it has now.
   const view = async (sessionId) => {
@@ -172,6 +165,15 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
   }
 }
 
+/**
+ * Register the routes on the host connection: call it with the context of
+ * ctx.inject(['connection'], …), so they go when that context or the
+ * connection does. HEAD answers GET's status and headers without the body.
+ * An unexpected error is a 500 that names only its code, not the paths in
+ * its message.
+ * @param {import('@deepseek-ai/cordis').Context} ctx
+ * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
+ */
 export function registerRoutes(ctx, { dataDir, config, updates, asks, deliver, signal }) {
   if (updates) {
     const store = createStore({ dataDir })

@@ -51,7 +51,6 @@ export function apply(ctx, rawConfig) {
   const config = resolveConfig(rawConfig ?? {})
   // $DSH_HOME/data/dsh-cockpit, with the home resolved as the rest of DSH does.
   const dataDir = dshHomePath('data', 'dsh-cockpit')
-  // The read routes, owner-only on the host connection (lib/route.js).
   const updates = config.tools.enabled ? createUpdates({ dataDir }) : undefined
   const store = createStore({ dataDir })
   // In-memory cache of board state per session to provide synchronous prompt context without Promises
@@ -100,6 +99,7 @@ export function apply(ctx, rawConfig) {
   }
   const signal = (sessionId) => sendSignals(agents?.get(sessionId))
     .catch((error) => warn('a signal was not sent: ' + (error?.message ?? error)))
+  // The Board tab's routes, owner-only on the host connection (lib/route.js).
   if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, updates, asks, deliver, signal }))
   if (!config.tools.enabled) return
   // Subagents report to their parent: they get no updates context.

@@ -803,8 +803,7 @@ function TaskRow({ boardKey, parent, row, task, flags, bar, expandedView, onGrap
 }
 
 function Empty() {
-  return h('div', { className: 'dshc-empty', 'data-empty': '' }, h('p', { className: 'dshc-empty-t' }, EMPTY_STATE.title), h('p', { className: 'dshc-empty-s' }, EMPTY_STATE.line),
-  )
+  return h('div', { className: 'dshc-empty', 'data-empty': '' }, h('p', { className: 'dshc-empty-t' }, EMPTY_STATE.title), h('p', { className: 'dshc-empty-s' }, EMPTY_STATE.line))
 }
 
 // ---- The Inbox: rough items for later (#51) ----
@@ -857,20 +856,17 @@ function FillNote({ result }) {
 /** "Add item…": a one-line field; Enter or Add fills "Add to the inbox: <text>". */
 function InboxAdd({ fill, onResult }) {
   const [text, setText] = React.useState('')
-  const [result, setResult] = React.useState(undefined)
   const submit = (e) => {
     if (e && e.preventDefault) e.preventDefault()
     const t = text.trim()
     if (!t) return
     const r = fill(inboxPrompts.add(t))
-    if (onResult) onResult(r)
-    else setResult(r)
+    onResult(r)
     if (r === 'filled') setText('')
   }
   return h('form', { className: 'dshc-ibadd', onSubmit: submit, 'data-inbox-add': '' },
     h('input', { type: 'text', value: text, placeholder: 'Add item…', 'aria-label': 'Add an item to the Inbox', onChange: (e) => setText(e.target.value) }),
-    h('button', { type: 'submit', className: 'dshc-btn', disabled: !text.trim() }, 'Add'),
-    onResult ? null : h(FillNote, { result }))
+    h('button', { type: 'submit', className: 'dshc-btn', disabled: !text.trim() }, 'Add'))
 }
 
 /** "refined → 12, 13 · with grill-me", "dropped", and the note. */

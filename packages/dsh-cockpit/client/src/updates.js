@@ -18,6 +18,12 @@ const lightRim = (alpha, inside) => {
     ...[['0 0', '100% 100%'], ['100% 0', '0 100%'], ['0 100%', '100% 0'], ['100% 100%', '0 0']].map(([at, centre]) => 'radial-gradient(circle at ' + centre + ',' + fade + ') ' + at + '/' + corner + ' ' + corner + ' no-repeat border-box add'),
   ]
 }
+/**
+ * The light that travels round the border of a card with the agent: four soft spots in the Chrome icon's colours, one after the
+ * other on the border's own path (so they follow the corners at an even pace) and close enough to run into each other. Only the
+ * spots move, each a layer of its own; the glow is in the mask, which never changes. Without the CSS it needs, or with less motion
+ * asked for, the blue border stays still.
+ */
 const LIGHT_CSS = [
   '.dshc-light{--r:var(--dsw-radius-md,8px);--g:var(--r);--in:.22;--out:.38;display:none;position:absolute;inset:-7px;padding:1px;border:6px solid transparent;border-radius:calc(var(--r) + 6px);overflow:clip;overflow-clip-margin:border-box;pointer-events:none;opacity:.88;container-type:size;mask:'
     + [...lightRim('var(--in)', true), 'linear-gradient(#000 0 0) content-box exclude', 'linear-gradient(#000 0 0) padding-box add', ...lightRim('var(--out)', false)].join(',') + '}',
@@ -134,11 +140,6 @@ export const UPDATES_CSS = [
   '.dshc-up{border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}',
   '.dshc-up[data-waiting]{border-color:var(--dshc-warn-mark)}',
   '.dshc-uphd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:8px 8px 8px 10px;background:var(--dshc-l1);border-bottom:1px solid var(--dshc-border)}',
-  // The light that travels round its border: four soft spots in the Chrome icon's colours, one after the other on the
-  // border's own path (so they follow the corners at an even pace) and close enough to run into each other. Only the spots
-  // move, each a layer of its own; the glow is in the mask, which never changes: the edge itself in full, fading out a few
-  // pixels to the outside and, on the straight parts, to the inside. Without the CSS it needs, or with less motion asked for,
-  // the blue border stays still.
   GLASS_CSS,
   LIGHT_CSS,
   '.dshc-upt{font-weight:500;overflow-wrap:anywhere}',

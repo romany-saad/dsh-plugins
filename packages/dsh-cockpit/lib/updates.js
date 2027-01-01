@@ -1,8 +1,9 @@
 // Updates: threads the agent writes for a user who is not following the chat,
 // and the Unattended switch. One JSON file beside the boards, held in memory
-// so the per-turn prompt context can read it synchronously. No DSH imports.
+// so the per-turn prompt context can read it synchronously, and read again when
+// another DSH process on the same home has written it. No DSH imports.
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { BoardError, writeJsonAtomic } from './store.js'
 
@@ -65,6 +66,8 @@ function quickReplies(replies, suggested) {
   if (suggested !== undefined && !list.includes(String(suggested).trim())) throw new BoardError('invalid_input', 'suggested must be one of replies.')
   return { ...(list.length ? { replies: list } : {}), ...(suggested !== undefined ? { suggested: suggested.trim() } : {}) }
 }
+/** A title stays on one line: the chat card and the context are read by line. */
+const line = (value) => text(value, 'title').replace(/\s+/g, ' ')
 
 /** News needs nothing back, so nothing that asks for something goes with it. */
 function checkNews(a, step) {
@@ -75,27 +78,41 @@ function checkNews(a, step) {
 
 export function createUpdates({ dataDir, now = () => new Date().toISOString() }) {
   const file = join(dataDir, 'updates.json')
-  let state = { format: UPDATES_FORMAT, version: 1, seq: 0, unattended: { all: false, sessions: [] }, threads: [] }
+  let memory = { format: UPDATES_FORMAT, version: 1, seq: 0, unattended: { all: false, sessions: [] }, threads: [] }
   let broken
-  try {
-    const read = JSON.parse(readFileSync(file, 'utf8'))
-    if (read?.format !== UPDATES_FORMAT || read.version !== 1 || !Array.isArray(read.threads)) throw new Error('not a version 1 ' + UPDATES_FORMAT + ' file')
-    state = read
-    // Who was working on an answer is not known after a restart: it is the user's turn again.
-    for (const t of state.threads) if (t.pending) { delete t.pending; t.returned = true }
-  } catch (error) {
-    // A file that cannot be read is never overwritten.
-    if (error.code !== 'ENOENT') broken = error.message
+  let readAt // which file was last read: each write makes a new one
+  // Answers an agent was working on when this process started: who had them is not known, so they are the user's turn again.
+  const lost = new Set()
+  const stamp = () => { const s = statSync(file, { throwIfNoEntry: false }); return s && s.ino + ':' + s.mtimeMs + ':' + s.size }
+  function load(starting = false) {
+    try {
+      const at = stamp()
+      if (at === undefined || at === readAt) return
+      readAt = at
+      const read = JSON.parse(readFileSync(file, 'utf8'))
+      if (read?.format !== UPDATES_FORMAT || read.version !== 1 || !Array.isArray(read.threads)) throw new Error('not a version 1 ' + UPDATES_FORMAT + ' file')
+      for (const t of read.threads) {
+        if (!t.pending) continue
+        if (starting) lost.add(t.pending.id)
+        if (lost.has(t.pending.id)) { delete t.pending; t.returned = true }
+      }
+      memory = read
+      broken = undefined
+    } catch (error) {
+      // A file that cannot be read is never overwritten.
+      broken = error.message
+    }
   }
+  load(true)
+  const current = () => { load(); return memory }
   let tail = Promise.resolve()
-  /** Changes run one at a time; memory moves only after the file is written. */
+  /** Changes run one at a time, each on the file as it is now. */
   function change(fn) {
     const run = tail.then(async () => {
+      const next = structuredClone(current())
       if (broken) throw new BoardError('board_unreadable', 'The updates file cannot be read: ' + broken)
-      const next = structuredClone(state)
       const result = fn(next)
       await writeJsonAtomic(file, next)
-      state = next
       return structuredClone(result)
     })
     tail = run.then(() => {}, () => {})
@@ -138,17 +155,17 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     else delete t.reason
   }
 
-  const isUnattended = (sessionId) => state.unattended.all || state.unattended.sessions.includes(sessionId)
+  const isUnattended = (sessionId) => { const { all, sessions } = current().unattended; return all || sessions.includes(sessionId) }
   return {
     file,
     isUnattended,
-    get: (id) => structuredClone(find(state, id)),
+    get: (id) => structuredClone(find(current(), id)),
     /** The open ask a step waits on, if any. */
-    openAsk: (board, step) => state.threads.find((t) => t.state === 'open' && t.step === step && t.board === board),
+    openAsk: (board, step) => current().threads.find((t) => t.state === 'open' && t.step === step && t.board === board),
     /** What the user decided in a step's resolved updates. */
-    decided: (board, step) => state.threads.filter((t) => t.state === 'resolved' && t.step === step && t.board === board).flatMap(decisionsOf),
+    decided: (board, step) => current().threads.filter((t) => t.state === 'resolved' && t.step === step && t.board === board).flatMap(decisionsOf),
     /** Ids of the user's messages the session's agent has not settled. */
-    pendingOf: (sessionId) => state.threads.filter((t) => t.sessionId === sessionId && withAgent(t)).map((t) => t.pending.id),
+    pendingOf: (sessionId) => current().threads.filter((t) => t.sessionId === sessionId && withAgent(t)).map((t) => t.pending.id),
     take: (messageId) => { taken.add(messageId) },
     /** Back on the user's list: the agent's turn ended and it neither resolved nor replied. */
     giveBack: (messageIds) => change((s) => {
@@ -157,20 +174,21 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     /** Put a thread back as it was, or take a new one away, when its step could not be written. */
     restore: (thread) => change((s) => { s.threads = s.threads.map((t) => (t.id === thread.id ? thread : t)) }),
     remove: (id) => change((s) => { s.threads = s.threads.filter((t) => t.id !== id) }),
-    ofSession: (sessionId) => state.threads.filter((t) => t.sessionId === sessionId),
+    ofSession: (sessionId) => current().threads.filter((t) => t.sessionId === sessionId),
     view(sessionId) {
-      const byTime = [...state.threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      const { threads, unattended } = current()
+      const byTime = [...threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       return {
         threads: [...byTime.filter((t) => t.state === 'open'), ...byTime.filter((t) => t.state !== 'open').slice(0, RESOLVED_SHOWN)],
-        unattended: state.unattended.sessions.includes(sessionId),
-        unattendedAll: state.unattended.all,
+        unattended: unattended.sessions.includes(sessionId),
+        unattendedAll: unattended.all,
         ...(broken ? { error: 'The updates file cannot be read: ' + broken } : {}),
       }
     },
     post: (sessionId, a) => change((s) => {
       checkNews(a, a.step)
       const at = now()
-      const t = { id: 'U' + (s.seq + 1), sessionId, title: text(a.title, 'title'), state: 'open', createdAt: at, updatedAt: at,
+      const t = { id: 'U' + (s.seq + 1), sessionId, title: line(a.title), state: 'open', createdAt: at, updatedAt: at,
         messages: [{ from: 'agent', text: text(a.text, 'text'), at }], ...(a.board ? { board: a.board } : {}),
         ...(a.step !== undefined ? { step: a.step } : {}), ...(a.fyi === true ? { fyi: true } : {}), ...(a.command !== undefined ? { command: text(a.command, 'command') } : {}), ...quickReplies(a.replies, a.suggested) }
       s.seq += 1
@@ -195,7 +213,7 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
       reopen(t)
       // An answer the agent has not read yet stays with it.
       if (seen) settled(t)
-      if (a.title !== undefined) t.title = text(a.title, 'title')
+      if (a.title !== undefined) t.title = line(a.title)
       if (a.resolve === true) close(t, 'agent', a.reason?.trim(), a.keep)
       t.updatedAt = at
       return t
@@ -240,7 +258,7 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
       t.updatedAt = now()
       return t
     }),
-    hasSignals: (sessionId) => state.threads.some((t) => t.sessionId === sessionId && t.signal),
+    hasSignals: (sessionId) => current().threads.some((t) => t.sessionId === sessionId && t.signal),
     /** The session's signals not sent yet, as messages; each is handed out once. */
     takeSignals: (sessionId) => change((s) => s.threads.filter((t) => t.sessionId === sessionId && t.signal).map((t) => {
       const message = signalMessage(t)

@@ -22,14 +22,14 @@ The panel and the strips run no command and do not change the board. Your answer
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.11
+dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.12
 ```
 
-If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.11&path:packages/dsh-cockpit'`.
+If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.12&path:packages/dsh-cockpit'`.
 
 The Board tab, the strip and the chat cards need a profile with `@deepseek-ai/dsh-web-app`, such as `web`.
 
-It needs DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line, and is tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4.
+It needs DSH 0.2.1-rc.2 or later, up to the DSH 0.3 line, and is tested with DSH 0.2.2-rc.5 and 0.3.0-rc.5.
 
 ## Configure
 
@@ -63,7 +63,7 @@ Cockpit asks the agent to plan any work that takes several steps on a board, in 
 
 This is guidance in the agent's instructions, not automatic tracking: check the board and correct it when needed. You can also ask for a board by name. Child sessions have separate bindings.
 
-- **Open a board** with a key, such as `bosla-883`, and optionally the parent ticket. The session stays bound to it, also after a resume.
+- **Open a board** with a key, such as `shop-883`, and optionally the parent ticket. The session stays bound to it, also after a resume.
 - **Add steps**, each with what it is and its issue or PR. `parent` puts a step under another; `dependsOn` lists steps that come first, so a step shows as blocked until they are done or dropped. Both must name steps already on the board: the agent adds a step first, then links others to it.
 - **Update a step** as the work moves: `next`, `now`, `waiting`, `done` or `dropped`, and a next action.
 - **Wait** for someone: `waitingOn` names a person, role or system, such as `reviewer` or CI. A step waits on you only while an update asks you for something (see Updates); the agent cannot mark it as waiting on you without asking.
@@ -85,7 +85,7 @@ The strip above the message box says what needs you, and opens it. On **Tasks**,
 
 ### After you answer
 
-Your answer wakes the agent. The update stays where it is and turns into a pane of blue glass with light moving slowly inside it (still when your system asks for less motion, a plain blue card when it asks for less transparency), with **With the agent** in its header and a thin light in blue, green, yellow and red that travels slowly round its border, growing a little longer and shorter on the way (only the still blue border shows when your system asks for less motion). It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
+Your answer wakes the agent. The update stays where it is and turns into a pane of blue glass, with **With the agent** in its header and a light in blue, green, yellow and red that travels slowly round its border; it keeps still when your system asks for less motion. It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
 
 - **Settled:** it closes the update with a one-line reason, and the update goes to **Resolved**, at the bottom. The step goes on.
 - **Something is missing:** it replies there, and the update looks as before and waits for you again, in the same place. This is also how **Resolve** works: you say it is done, and the agent checks, for example that the PR is really merged.
@@ -108,7 +108,7 @@ Turn on **Unattended** at the top of the Board tab when you will not follow the 
 
 ### HQ
 
-**HQ** in the left sidebar lists the updates of all sessions, grouped by board, with links to the conversations. Its number counts what is on your list. **All sessions unattended** turns the mode on everywhere.
+**HQ** in the left sidebar lists the updates of all sessions, grouped by board, with links to the conversations. On DSH 0.3, its number counts what is on your list; DSH 0.2 shows no number there. **All sessions unattended** turns the mode on everywhere.
 
 ![HQ: the switch for all sessions, then each board's updates with links to its conversations; the sidebar entry counts three](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/hq.png)
 
@@ -117,6 +117,8 @@ Turn on **Unattended** at the top of the Board tab when you will not follow the 
 - Each reply or **Resolve** on an ask starts a turn of the agent, which uses your model's quota like any message.
 - If the agent hands a check to a subagent and ends its turn, the update comes back to you with the note before the result is in.
 - A reply you send while the agent is in the middle of a step shows in the chat as plain text, with its instructions to the agent, until the agent reads it.
+- **Known issue:** if you reopen a settled ask, or reply in it, its step stays as it was, for example ready to do next, while the ask is open again. The agent may start the step before you have your answer.
+- **Resolved** lists the 50 updates closed last, over all sessions. Older ones stay in the file.
 - A turn sees up to 20 decisions of the open steps, each cut at 400 characters; the board has all of them.
 
 ## Keep this session free: `/cockpit-delegate`
@@ -224,7 +226,7 @@ Each board tool call shows as a one-line card in the chat, under **Called tools*
 
 ```js
 import { readBoard, boardTree } from '@rs-dsh/dsh-cockpit/reader'
-const board = await readBoard('bosla-883')
+const board = await readBoard('shop-883')
 console.log(boardTree(board).tree)
 ```
 

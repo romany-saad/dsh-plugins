@@ -117,7 +117,7 @@ export const TOOL_SPECS = {
   board_open: {
     description: `Open (or create) the dsh-cockpit board with this key and bind this session to it; after a resume the binding still holds. Use it when multi-step work starts, before doing the steps, then add them with board_add. The board is this session's plan: a tree of steps kept in a local JSON file. Returns its tasks, the tree text, flags, and the file's path and format version. ${DATA_NOTE}`,
     parameters: {
-      key: { type: 'string', required: true, description: 'Board key, e.g. bosla-883.' },
+      key: { type: 'string', required: true, description: 'Board key, e.g. shop-883.' },
       parent: str('Free-form reference to the parent ticket; sets or replaces it.'),
     },
   },
