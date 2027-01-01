@@ -1293,27 +1293,40 @@ const LIGHT_CSS = [
 ].join('\n')
 
 /**
- * The card with the agent is a pane of blue glass: drawn behind its text (::before), so that it can fade in, and still. From the
- * top layer down: a sheen that crosses it slantwise, in px so that it looks the same on a short and a tall card, a glow from
- * inside at the lower right, and the tint, deepest at the top. The rim catches the light at the top and is darker at the bottom. What is set
- * into the pane (your messages, the reply box, a command, code) is a lighter pane. No backdrop-filter: the page behind is plain.
- * Each theme has its own numbers. Solid blue when less transparency or forced colours are asked for.
+ * The card with the agent is a pane of blue glass: a layer of its own behind the text (.dshc-glass), clipped to the card's corners.
+ * From the top down: the rim, which catches the light at the top and is darker at the bottom (::after); a sheen that crosses the
+ * pane slantwise, in px so that it looks the same on a short and a tall card; a pool of deeper blue; a glow from inside; and the
+ * tint, deepest at the top. What is set into the pane (your messages, the reply box, a command, code) is a lighter pane. No
+ * backdrop-filter: the page behind is plain. Each theme has its own numbers. Solid blue when less transparency or forced
+ * colours are asked for.
+ *
+ * The sheen, the pool and the glow wander slowly back and forth. Each is a gradient drawn once and only moved. Across
+ * (translate) and up and down (transform) take times that fit neither each other nor the light's 6 s, so no path repeats. A card
+ * starts somewhere else than the next (--n). With less motion asked for they stay where they are, without the pool.
  */
 const GLASS_CSS = [
-  '.dshc-up[data-with-agent]{--t1:20%;--t2:9%;--t3:16%;--tint:#2f74ff;--inner:rgb(120 180 255/.16);--sheen:.75;--rim:rgb(255 255 255/.95);--foot:rgb(40 100 220/.28);--halo:rgb(70 130 255/.10);--drop:rgb(40 100 230/.22);--pane:linear-gradient(rgb(255 255 255/.85),rgb(255 255 255/.55));--edge:rgb(50 110 230/.28);'
-    + '--dshc-s:color-mix(in srgb,var(--dsw-alias-label-secondary) 70%,var(--dshc-p));position:relative;isolation:isolate;overflow:visible;border-color:color-mix(in srgb,var(--dshc-info) 55%,transparent)}',
-  'body[data-ds-dark-theme] .dshc-up[data-with-agent]{--dshc-err:color-mix(in srgb,var(--dsw-alias-state-error-primary) 65%,var(--dshc-p));--t1:34%;--t2:17%;--t3:24%;--inner:rgb(70 140 255/.20);--sheen:.09;--rim:rgb(200 225 255/.42);--foot:rgb(0 0 0/.45);--halo:rgb(90 150 255/.14);--drop:rgb(30 90 255/.28);--pane:linear-gradient(rgb(190 215 255/.17),rgb(190 215 255/.09));--edge:rgb(190 215 255/.26)}',
-  '.dshc-up[data-with-agent]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;'
-    + 'background:linear-gradient(115deg,transparent 40px,rgb(255 255 255/var(--sheen)) 150px,rgb(255 255 255/calc(var(--sheen)*.35)) 206px,transparent 216px,transparent 234px,rgb(255 255 255/calc(var(--sheen)*.5)) 244px,transparent 300px),'
-    + 'radial-gradient(420px 160px at 85% 100%,var(--inner),transparent),'
-    + 'linear-gradient(170deg,color-mix(in srgb,var(--tint) var(--t1),transparent),color-mix(in srgb,var(--tint) var(--t2),transparent) 55%,color-mix(in srgb,var(--tint) var(--t3),transparent));'
-    + 'box-shadow:inset 0 1px 0 var(--rim),inset 0 -1px 0 var(--foot),inset 0 0 16px var(--halo),0 3px 9px -1px var(--drop)}',
+  '.dshc-up[data-with-agent]{--t1:20%;--t2:9%;--t3:16%;--tint:#2f74ff;--inner:rgb(120 180 255/.16);--deep:rgb(70 130 255/.11);--sheen:.75;--rim:rgb(255 255 255/.95);--foot:rgb(40 100 220/.28);--halo:rgb(70 130 255/.10);--drop:rgb(40 100 230/.22);--pane:linear-gradient(rgb(255 255 255/.85),rgb(255 255 255/.55));--edge:rgb(50 110 230/.28);'
+    + '--dshc-err:color-mix(in srgb,var(--dsw-alias-state-error-primary) 68%,var(--dshc-p));--dshc-s:color-mix(in srgb,var(--dsw-alias-label-secondary) 70%,var(--dshc-p));position:relative;isolation:isolate;overflow:visible;border-color:color-mix(in srgb,var(--dshc-info) 55%,transparent)}',
+  'body[data-ds-dark-theme] .dshc-up[data-with-agent]{--dshc-err:color-mix(in srgb,var(--dsw-alias-state-error-primary) 48%,var(--dshc-p));--t1:34%;--t2:17%;--t3:24%;--inner:rgb(70 140 255/.20);--deep:rgb(4 10 40/.34);--sheen:.09;--rim:rgb(200 225 255/.42);--foot:rgb(0 0 0/.45);--halo:rgb(90 150 255/.14);--drop:rgb(30 90 255/.28);--pane:linear-gradient(rgb(190 215 255/.17),rgb(190 215 255/.09));--edge:rgb(190 215 255/.26)}',
+  '.dshc-glass,.dshc-glass::after{position:absolute;inset:0;border-radius:inherit;pointer-events:none}',
+  '.dshc-glass{z-index:-1;overflow:clip;container-type:size;box-shadow:0 3px 9px -1px var(--drop);background:linear-gradient(170deg,color-mix(in srgb,var(--tint) var(--t1),transparent),color-mix(in srgb,var(--tint) var(--t2),transparent) 55%,color-mix(in srgb,var(--tint) var(--t3),transparent))}',
+  '.dshc-glass::after{content:"";box-shadow:inset 0 1px 0 var(--rim),inset 0 -1px 0 var(--foot),inset 0 0 16px var(--halo)}',
+  '.dshc-glass i{position:absolute}',
+  '.dshc-glass i:nth-child(1){left:calc(85% - 420px);top:calc(100% - 160px);width:840px;height:320px;background:radial-gradient(closest-side,var(--inner),transparent)}',
+  '.dshc-glass i:nth-child(2){display:none;left:calc(35% - 380px);top:calc(40% - 210px);width:760px;height:420px;background:radial-gradient(closest-side,var(--deep),transparent)}',
+  // 140 px wider to the left than the card, so that the lower end of the slant never shows the layer's edge.
+  '.dshc-glass i:nth-child(3){inset:0 0 0 -140px;background:linear-gradient(115deg,transparent 167px,rgb(255 255 255/var(--sheen)) 277px,rgb(255 255 255/calc(var(--sheen)*.35)) 333px,transparent 343px,transparent 361px,rgb(255 255 255/calc(var(--sheen)*.5)) 371px,transparent 427px)}',
   '.dshc-up[data-with-agent] .dshc-uphd{background:none;border-color:var(--edge)}.dshc-up[data-with-agent] .dshc-with{color:color-mix(in srgb,var(--dshc-info) 50%,var(--dshc-p))}',
   '.dshc-up[data-with-agent] :is(.dshc-upm[data-from=user]:not([data-claim]),textarea,.dshc-cmd,.dshc-upm :not(pre)>code){background:var(--pane) border-box}',
   '.dshc-up[data-with-agent] :is(.dshc-upm[data-from=user]:not([data-claim]),.dshc-upm :not(pre)>code){box-shadow:inset 0 0 0 .5px var(--edge)}',
   '.dshc-up[data-with-agent] :is(textarea,.dshc-cmd){border-color:var(--edge)}.dshc-up[data-with-agent] textarea::placeholder{color:var(--dshc-s)}',
-  '@media (prefers-reduced-motion:no-preference){.dshc-up[data-with-agent]::before{animation:dshc-glass .2s ease-out}}@keyframes dshc-glass{from{opacity:0}}',
-  '@media (prefers-reduced-transparency:reduce),(forced-colors:active){.dshc-up[data-with-agent]::before{background:color-mix(in srgb,var(--dshc-info) 10%,var(--dshc-l0));box-shadow:none}.dshc-up[data-with-agent]{--pane:var(--dshc-l0)!important}}',
+  '@keyframes dshc-glass{from{opacity:0}}@keyframes dshc-across{from{translate:var(--x0)}to{translate:var(--x1)}}@keyframes dshc-down{from{transform:translateY(var(--y0))}to{transform:translateY(var(--y1))}}',
+  '@media (prefers-reduced-motion:no-preference){.dshc-glass{animation:dshc-glass .2s ease-out}'
+    + '.dshc-glass i{will-change:transform,translate;animation:dshc-across var(--tx) cubic-bezier(.37,0,.63,1) calc(var(--n)*-7.3s) infinite alternate,dshc-down var(--ty) cubic-bezier(.37,0,.63,1) calc(var(--n)*-4.1s) infinite alternate}'
+    + '.dshc-glass i:nth-child(1){--x0:8cqw;--x1:-62cqw;--y0:0px;--y1:max(-55cqh,-260px);--tx:17s;--ty:23s}'
+    + '.dshc-glass i:nth-child(2){display:block;--x0:-25cqw;--x1:45cqw;--y0:max(-30cqh,-160px);--y1:min(45cqh,220px);--tx:21s;--ty:14s}'
+    + '.dshc-glass i:nth-child(3){--x0:-60px;--x1:130px;--tx:19s;--ty:1s;animation-name:dshc-across}}',
+  '@media (prefers-reduced-transparency:reduce),(forced-colors:active){.dshc-glass{background:color-mix(in srgb,var(--dshc-info) 10%,var(--dshc-l0));box-shadow:none}.dshc-glass::after,.dshc-glass i,.dshc-glass i:nth-child(2){display:none}.dshc-up[data-with-agent]{--pane:var(--dshc-l0)!important}}',
   // Forced colours would also paint the light's transparent frame.
   '@media (forced-colors:active){.dshc-up .dshc-light{display:none}}',
 ].join('\n')
@@ -1633,6 +1646,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
           onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
         h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
       error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null,
+      withAgent(t) ? h('span', { className: 'dshc-glass', 'aria-hidden': true, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i')) : null,
       withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true, ref: light, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i'), h('i')) : null)
   }
 
