@@ -365,7 +365,7 @@ test('answering or resolving moves no card and no board group; only a new update
 test('a card with the agent is counted nowhere as waiting for the user', () => {
   const data = { handover: true, boardSessions: {}, threads: [t('U1', { board: 'x' }), t('U2', { board: 'x', pending: { id: 'm' } }), t('U3', { board: 'y', pending: { id: 'n' } })] }
   const { out, text } = draw(data, 'UpdatesView', { sessionId: undefined, titles: {}, sessions: {} })
-  assert.deepEqual(out.filter((n) => n.type === 'h2').map((n) => n.children.at(-1).children[0]), ['', 1], 'y has none, x has one')
+  assert.deepEqual(out.filter((n) => 'data-open-updates' in n.props).map((n) => n.children[0]), [1], 'y has none, x has one')
   assert.doesNotMatch(text, /Nothing needs you/)
   assert.match(draw(data, 'TopBar', { tab: 'tasks' }).text, /^TasksUpdates1Inbox/)
   assert.equal(draw(data, 'UpdatesStrip').text, 'Needs you: TU1Updates ›')
@@ -398,6 +398,20 @@ test('the light stays where it is on the edge when its card changes size', () =>
       }
     }
   } finally { globalThis.ResizeObserver = before }
+})
+
+test('a count of updates is orange only when one of them asks for something, and says so in words', () => {
+  const news = (id, more) => t(id, { fyi: true, board: 'x', ...more })
+  const counts = (threads, name, props) => draw({ handover: true, boardSessions: {}, threads }, name, props).out.filter((n) => 'data-open-updates' in n.props).map((n) => [n.children[0], n.props.className, n.props.title])
+  const everywhere = (threads) => [counts(threads, 'TopBar', { tab: 'tasks' }), counts(threads, 'UpdatesView', { sessionId: undefined, titles: {}, sessions: {} })]
+  const cases = [
+    [[news('U1'), news('U2')], [2, 'dshc-n dshc-nq', '2 open, only news']],
+    [[news('U1'), t('U2', { board: 'x' })], [2, 'dshc-n', '2 open, 1 needs you']],
+    [[t('U1', { board: 'x' }), t('U2', { board: 'x' })], [2, 'dshc-n', '2 open, 2 need you']],
+    [[news('U1'), t('U2', { board: 'x', pending: { id: 'm' } })], [1, 'dshc-n dshc-nq', '1 open, only news']],
+  ]
+  for (const [threads, want] of cases) assert.deepEqual(everywhere(threads), [[want], [want]], want[2])
+  assert.deepEqual(everywhere([t('U2', { board: 'x', pending: { id: 'm' } })]), [[], []])
 })
 
 test('the tabs: Updates counts in orange, Inbox its open items in grey', () => {

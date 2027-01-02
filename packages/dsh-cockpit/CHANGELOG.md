@@ -1,5 +1,9 @@
 # Changelog
 
+### Not released yet
+
+- **A count of updates is orange only when one of them needs you.** With only news it is grey, like the Inbox count. This goes for the **Updates** tab, each board in HQ and HQ's number in the left sidebar. Point at the number to read it in words, such as "4 open, 1 needs you".
+
 ## 0.6.0-rc.12
 
 The agent can now reach you when you are not following the chat, and what you answer stays with the work. The Board tab has three parts: **Tasks**, **Updates** and **Inbox**.

@@ -1369,14 +1369,14 @@ const UPDATES_CSS = [
   '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
-  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}',
+  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}.dshc-bh .dshc-n,[data-updates-badge]{margin:0}',
   '.dshc-uptools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 12px 0}',
   '.dshc-page{max-width:760px;margin:0 auto;padding:24px 16px}',
   '.dshc-page h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
   '.dshc-global{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 12px 8px;padding:12px;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px)}',
   '.dshc-global strong{display:block;font-weight:500}.dshc-global span{color:var(--dshc-s);font-size:12px;line-height:16px}',
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
-  '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh span{font-size:12px;font-weight:400;color:var(--dshc-s)}',
+  '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh .dshc-n{font-size:12px}',
   '.dshc-bs{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:-6px;font-size:12px;line-height:16px}.dshc-bs:empty{display:none}',
   // With the agent: the words say it, in DSH's info blue, beside a still mark, as the card's light already moves.
   '.dshc-with{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding-right:2px;font-size:12px;line-height:16px;font-weight:500;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));white-space:nowrap}',
@@ -1580,14 +1580,22 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
         : h('input', { type: 'checkbox', role: 'switch', checked, disabled, 'aria-label': label, onChange: (e) => change(e.target.checked) }))
   }
 
+  /** How many updates are on the user's list: orange when one of them asks for something, grey when all are news. */
+  function UpdateCount({ threads, ...props }) {
+    const n = threads.filter(threadWaits).length
+    if (!n) return null
+    const asks = threads.filter(isAsk).length
+    const words = n + ' open, ' + (asks ? asks + (asks === 1 ? ' needs you' : ' need you') : 'only news')
+    return h('span', { ...props, className: asks ? 'dshc-n' : 'dshc-n dshc-nq', 'data-open-updates': n, role: 'img', title: words, 'aria-label': ' ' + words }, n)
+  }
+
   /** Tasks | Updates | Inbox, and this session's Unattended switch. items: the open Inbox items, which wait for nobody, so quiet. */
   function TopBar({ tab, setTab, data, sessionId, act, items }) {
-    const n = openThreads(data, sessionId).length
     const all = Boolean(data && data.unattendedAll)
     const pick = (value, label) => h('button', { type: 'button', 'aria-pressed': tab === value, 'data-board-tab': value, onClick: () => setTab(value) }, label)
     return h('div', { className: 'dshc-top' },
       h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'Board tabs' }, pick('tasks', 'Tasks'),
-        pick('updates', ['Updates', n ? h('span', { key: 'n', className: 'dshc-n', 'data-open-updates': n }, n) : null]),
+        pick('updates', ['Updates', h(UpdateCount, { key: 'n', threads: openThreads(data, sessionId) })]),
         pick('inbox', ['Inbox', items ? h('span', { key: 'n', className: 'dshc-n dshc-nq', 'data-open-items': items }, items) : null])),
       h(Toggle, { label: 'Unattended', checked: all || Boolean(data && data.unattended), disabled: !data || all,
         title: all ? 'On for all sessions: turn that off in HQ' : 'For when you are not following this chat: the agent\'s news and questions go to Updates. What you ask in the chat is answered in the chat.',
@@ -1660,11 +1668,10 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
     const done = mine.filter((t) => t.state !== 'open')
     const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
       openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
-    // HQ groups by board; one session's list needs none. A group's number leaves out what the agent has.
-    const count = (list) => list.filter((t) => !withAgent(t)).length || ''
+    // HQ groups by board; one session's list needs none.
     const cards = (list) => (sessionId === undefined && data.boardSessions
       ? groupByBoard(list).map((g) => h('section', { key: 'b:' + (g.board ?? ''), className: 'dshc-bgroup', 'data-board': g.board ?? '', 'aria-label': g.board ?? 'No board' },
-        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', h('span', null, count(g.threads))),
+        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', g.threads[0].state === 'open' ? h(UpdateCount, { threads: g.threads }) : h('span', { className: 'dshc-n dshc-nq', title: g.threads.length + ' resolved' }, g.threads.length)),
         g.board === undefined ? null : h('div', { className: 'dshc-bs' }, boardConversations(data.boardSessions[g.board], sessions).map((id) => h('button', { key: id, type: 'button', className: 'dshc-uplink', 'data-conversation': id, title: 'Open this conversation, last updated ' + whenText(new Date(sessions[id].updatedAt).toISOString(), now), onClick: () => openSession(id) }, titles[id] || 'Untitled session'))),
         g.threads.map(card)))
       : list.map(card))
@@ -1692,8 +1699,8 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
   /** The sidebar entry's count: threads on the user's list, in every session. */
   function UpdatesBadge() {
     const { data } = useUpdates('')
-    const n = data ? data.threads.filter(threadWaits).length : 0
-    return n ? h('span', { 'data-updates-badge': n, 'aria-label': n + ' waiting for you' }, n) : null
+    // The attribute of the tool cards gives it the plugin's colours, outside the Board tab.
+    return data ? h(UpdateCount, { threads: data.threads, 'data-updates-badge': '', 'data-dsh-cockpit-card': '' }) : null
   }
 
   /** Your reply to an update, in the chat: which update, then only what you wrote. */
