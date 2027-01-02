@@ -44,7 +44,7 @@ Syncs are serialized; requests during a sync coalesce into one follow-up run.
 
 `agent/inbox/inserted` re-asserts a persistent task's model and permission when its scheduled message arrives, before the step that reads it.
 
-For `session: fresh`, the delivery is queued in the `automation_sync_runs` domain (`runs`), keyed by the message id; an `agent/pre-step` hook (prepended) drops the scheduled messages from the anchor's step, or rejects the step when nothing else is left. The run Session id is derived from the message id and the prompt uses it as `requestId`, so a retry never sends twice. Finished runs go to `history`; Sessions beyond `keepRunSessions` are archived, except those that run or are in `waitingSessions()`. These stay in `history` and are looked at again after the next run. Pending runs resume at startup.
+For `session: fresh`, the delivery is queued in the `automation_sync_runs` domain (`runs`), keyed by the message id; an `agent/pre-step` hook (prepended) drops the scheduled messages from the anchor's step, or rejects the step when nothing else is left. The run Session id is derived from the message id and the prompt uses it as `requestId`, so a retry never sends twice. Finished runs go to `history`; Sessions beyond `keepRunSessions` are archived, except those that run or are in `waitingSessions()`. These stay in `history` and are looked at again after the next run. The agent registry is read with `ctx.get('agents')`: as `ctx.agents` it throws, since it is not in `inject`, which kept 0.2.0-rc.4 from archiving anything. Pending runs resume at startup.
 
 ## Updates of scheduled runs
 

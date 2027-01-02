@@ -7,20 +7,20 @@ Keep your [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) au
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-automations@0.2.0-rc.4
+dsh plugin --profile <name> add @rs-dsh/dsh-automations@0.2.0-rc.5
 ```
 
 To install from this repository instead, pinned to the release tag:
 
 ```sh
-dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-automations@0.2.0-rc.4&path:packages/dsh-automations'
+dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-automations@0.2.0-rc.5&path:packages/dsh-automations'
 ```
 
 Restart DSH after installing.
 
 ## Requirements
 
-- DSH 0.2.2-rc.1 or later, up to the DSH 0.3 line. It is tested with 0.2.2-rc.5 and 0.3.0-rc.4. DSH 0.2.2 changed how plugins talk to the Schedule, so on DSH 0.2.1 stay on the previous release, 0.2.0-rc.2.
+- DSH 0.2.2-rc.1 or later, up to the DSH 0.3 line. It is tested with 0.2.2-rc.5 and 0.3.0-rc.5. DSH 0.2.2 changed how plugins talk to the Schedule, so on DSH 0.2.1 stay on the previous release, 0.2.0-rc.2.
 - A profile with the Schedule (`@deepseek-ai/dsh-schedule`), which the `web` profile has. Its **Automation tasks** page, where you see and edit tasks, is part of `@deepseek-ai/dsh-web-app`.
 
 ## Use
@@ -131,7 +131,7 @@ The run conversations kept are the newest 10, and any older one that is still wo
 
 ### What a run tells you
 
-Nobody reads a task's conversation while it runs. If [dsh-cockpit](https://github.com/romany-saad/dsh-plugins/tree/main/packages/dsh-cockpit) is installed in the same profile, a scheduled run uses its **Updates** list, which shows in HQ for all your tasks:
+Nobody reads a task's conversation while it runs. If [dsh-cockpit](https://github.com/romany-saad/dsh-plugins/tree/main/packages/dsh-cockpit) 0.6.0-rc.12 or later is installed in the same profile, a scheduled run uses its **Updates** list, which shows in HQ for all your tasks:
 
 - **You must decide or do something:** it posts a question. Your answer goes back to the run that asked.
 - **There is a result or a change worth knowing:** it posts news.

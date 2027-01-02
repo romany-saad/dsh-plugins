@@ -1,9 +1,17 @@
 # Changelog
 
-### Not released yet
+## 0.2.0-rc.5
 
-- **Scheduled runs can tell you things and ask you.** With [dsh-cockpit](../dsh-cockpit) in the same profile, the agent of a scheduled run is now told to use Cockpit's updates: a question when you must decide or do something, news when there is a result worth knowing, and nothing when there is nothing new. Only the conversations of your tasks are told this. What a task's own prompt says about reporting still comes first. Without dsh-cockpit nothing changes.
-- **A run with a question stays open until it is settled.** With `session: fresh`, a conversation beyond the newest 10 is no longer archived while it has an update that waits for your answer. It is archived after a later run, once the update is settled. One that was still working at that moment is now archived later too; before, it stayed for good.
+Your scheduled tasks can now tell you things and ask you, through the Updates list of [dsh-cockpit](https://github.com/romany-saad/dsh-plugins/tree/main/packages/dsh-cockpit). This needs dsh-cockpit 0.6.0-rc.12 or later in the same profile. Without it, nothing changes.
+
+- **A run reports in Updates.** The agent of a scheduled run is now told to post a question when you must decide or do something, news when there is a result worth knowing, and nothing when there is nothing new. Your answer goes back to the run that asked. What the task's own prompt says about reporting still comes first, such as a Slack message or a file.
+- **Only your tasks are told this,** not your other conversations, reminders or subagents. A task's own conversation gets these instructions on every turn, also when you type there; they tell the agent to answer you there.
+- **Fixed: old run conversations are archived.** With `session: fresh`, only the newest 10 run conversations should stay in the list. In 0.2.0-rc.4 none was ever archived. This now works from the next runs on; conversations that are already past the newest 10 stay in the list until you archive them yourself.
+- **A run with an open question is not archived,** because an archived conversation can't take your answer. Nor is one that is still working. Each is archived after a later run, once it is settled.
+
+Good to know: with `session: fresh`, a run can't see the questions of earlier runs, so it may ask the same thing again. Use `session: persistent` for a task that should follow up.
+
+Restart DSH after the update. Your task files and schedules stay as they are. You can go back to 0.2.0-rc.4: it reads the same data, and the instructions are withdrawn with the next message in each conversation.
 
 ## 0.2.0-rc.4
 

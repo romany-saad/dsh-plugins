@@ -49,14 +49,14 @@ export function registerRunContext(ctx, workflowOf) {
 }
 
 /**
- * The conversations with an update that waits for the user's answer, or for the agent to take it: archived, they could
- * not be answered any more. Undefined when dsh-cockpit's file is there and cannot be read: then nothing is known.
+ * The conversations with an update that waits for the user's answer, for the agent to take it, or for the result of a
+ * command the user runs: archived, they could not take it any more. Undefined when dsh-cockpit's file is there and cannot be read: then nothing is known.
  */
 export async function waitingSessions(file = dshHomePath('data', 'dsh-cockpit', 'updates.json')) {
   try {
     const data = JSON.parse(await readFile(file, 'utf8'))
     if (data?.format !== 'dsh-cockpit.updates' || data.version !== 1 || !Array.isArray(data.threads)) return undefined
-    return new Set(data.threads.filter((t) => t?.state === 'open' && (!t.fyi || t.pending)).map((t) => t.sessionId))
+    return new Set(data.threads.filter((t) => t?.state === 'open' && (!t.fyi || t.pending || t.run?.state === 'running')).map((t) => t.sessionId))
   } catch (error) {
     return error?.code === 'ENOENT' ? new Set() : undefined
   }
