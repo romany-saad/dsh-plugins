@@ -79,14 +79,14 @@ const shellOf = (path) => (/(?:^|\/)(?:bash|zsh)$/.test(path ?? '') ? path : 'ba
 /**
  * What the shell gets. It is an interactive shell, so it has the PATH and the functions of the
  * user's own terminal; everything its startup files print comes before the mark and is left out.
- * With more than one line it stops at the first that fails. What would wait for the user fails.
+ * With more than one line it stops at the first that fails, a failure inside a pipe included. What would wait for the user fails.
  */
 export function shellLine(command, mark) {
   // An interactive shell ignores the signal that ends it, and would go on with the next command.
   return 'exec 2>&1 </dev/null\n' +
     "trap 'exit 143' TERM\n" +
     'export TERM=dumb NO_COLOR=1 PAGER=cat GIT_PAGER=cat GH_PAGER=cat EDITOR=false VISUAL=false GIT_EDITOR=false GIT_SEQUENCE_EDITOR=false GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1 SSH_ASKPASS_REQUIRE=never\n' +
-    "printf '%s\\n' '" + mark + "'\n" + (command.includes('\n') ? 'set -e\n' : '') + command
+    "printf '%s\\n' '" + mark + "'\n" + (command.includes('\n') ? 'set -e\nset -o pipefail\n' : '') + command
 }
 
 /** What bash says about itself when a command of its is ended and there is no terminal. */

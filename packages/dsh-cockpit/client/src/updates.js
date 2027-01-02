@@ -168,7 +168,7 @@ export const UPDATES_CSS = [
   '.dshc-sig svg{flex:none;color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 80%,var(--dsw-alias-label-primary))}.dshc-sig[data-action=reopened] svg{color:inherit}',
   '.dshc-sig span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   // A command and its run: one box, the run's head and output under the command.
-  '.dshc-run{margin:0 10px 10px;border:1px solid var(--dshc-border);border-radius:8px;overflow:hidden;background:var(--dshc-l2)}.dshc-up .dshc-run .dshc-cmd{margin:0;border:0;border-radius:0;background:none;padding:6px 6px 6px 10px}.dshc-runc{min-width:0}.dshc-runc code{display:block}.dshc-runb{display:flex;gap:4px}.dshc-play{min-width:26px;height:24px;padding:0 5px;justify-content:center}.dshc-word{display:inline-block;max-width:100%}',
+  '.dshc-run{margin:0 10px 10px;border:1px solid var(--dshc-border);border-radius:8px;overflow:hidden;background:var(--dshc-l2)}.dshc-up .dshc-run .dshc-cmd{margin:0;border:0;border-radius:0;background:none;padding:6px 6px 6px 10px}.dshc-runc{min-width:0}.dshc-runc code{display:block}.dshc-runb{display:flex;gap:4px}.dshc-play{min-width:26px;height:24px;padding:0 5px;justify-content:center}.dshc-word{display:inline-block;max-width:100%;text-indent:0}.dshc-runc code,.dshc-rd pre code{display:block;counter-reset:dshc-line}.dshc-line{display:block;min-height:18px;padding-left:2ch;text-indent:-2ch}.dshc-line[data-numbered]{position:relative;padding-left:3ch;text-indent:0;counter-increment:dshc-line}.dshc-line[data-numbered]::before{content:counter(dshc-line);position:absolute;left:0;width:2ch;text-align:right;color:var(--dshc-s);opacity:.75}',
   '.dshc-runn{display:flex;gap:6px;margin:0;padding:6px 10px;border-top:1px solid var(--dshc-border);font-size:12px;line-height:18px;color:var(--dshc-s)}.dshc-runn svg{flex:none;margin-top:2px}',
   '.dshc-runo{border-top:1px solid var(--dshc-border);background:var(--dshc-l0)}.dshc-runh{display:flex;align-items:center;gap:6px;min-height:34px;padding:4px 6px 4px 10px;font-size:12px;line-height:18px;color:var(--dshc-s)}.dshc-runh b{font-weight:500;color:var(--dshc-p)}.dshc-runh>:last-child{flex:none;max-width:50%;margin-left:auto}.dshc-runh>span:nth-of-type(2){min-width:0;overflow-wrap:anywhere}.dshc-runh svg{flex:none}.dshc-runs{text-align:right}',
   '.dshc-runo pre,.dshc-rd pre{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}.dshc-rd pre code{font:inherit}.dshc-runo pre{padding:0 10px 8px;max-height:300px;overflow-y:auto;color:var(--dshc-s)}.dshc-runm{margin:0 10px 4px;font-size:12px;color:var(--dshc-s)}',
@@ -349,8 +349,12 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
   const hostIcon = (name, size) => { const Icon = (primitives() || {})[name]; return Icon ? h(Icon, { size }) : null }
   const runIcon = (state, size = 14) => (state === 'worked' ? h('span', { className: 'dshc-runok' }, hostIcon('IconCheckCircleOutlineRegular', size))
     : state === 'failed' || state === 'limit' ? h('span', { className: 'dshc-runbad' }, hostIcon('IconCloseCircleFillRegular', size)) : state === 'stopped' ? h('span', { className: 'dshc-runoff' }, hostIcon('IconStopFillRegular', size)) : warnIcon())
-  /** The command as it runs; a word never breaks at its hyphens. */
-  const words = (command) => command.split(/(\s+)/).map((w, i) => (i % 2 ? w : h('span', { key: i, className: 'dshc-word' }, w)))
+  /**
+   * The command as it runs. A word never breaks at its hyphens. Several lines have numbers, drawn by the style so that they are
+   * never copied, and what wraps is set in: so the rest of a long line cannot be taken for a command of its own.
+   */
+  const words = (command) => { const lines = command.split('\n'); return lines.map((line, n) => h('span', { key: n, className: 'dshc-line', 'data-numbered': lines.length > 1 ? '' : undefined },
+    line.split(/(\s+)/).map((w, i) => (i % 2 ? w : h('span', { key: i, className: 'dshc-word' }, w))))) }
 
   /** What the user confirms: the command as it was when they pressed play, and what goes to the agent. */
   function RunDialog({ shown, close, run }) {
