@@ -125,7 +125,7 @@ The **Inbox** tab lists the ideas that are still open, also those on boards whos
 
 ![HQ, the Inbox tab: the open ideas of each board with Drop and Refine in new session, and a board with more conversations than fit on its line](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/hq-inbox.png)
 
-- **Refine in new session** opens a session in that project, on that board, and asks the agent to turn the idea into steps with you. The agent also gets a copy of the conversation the idea was noted in, or of the board's latest one for ideas from before 0.6.0, so it can see why it came up. It uses the model and the permissions you have set for new sessions.
+- **Refine in new session** opens a session in that project, on that board, and asks the agent to turn the idea into steps with you. The agent also gets a copy of the conversation the idea was noted in, or of the board's latest one for ideas from before 0.6.0, so it can see why it came up. It uses the model and the permissions you have set for new sessions. While that session exists, the button reads **Open refining session** and takes you back to it.
 - **Drop** marks the idea as dropped, with **Undo** for 15 seconds.
 
 ### Limits
