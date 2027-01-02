@@ -51,7 +51,7 @@ export const sessionMention = (sessionId, label) => '@[' + label.replace(/\s+/g,
 export function refinePrompt({ key, done, total, item, from }) {
   return 'Refine idea ' + item.id + ' from the Inbox of the board "' + key + '" with the cockpit-refine skill:\n\n' + item.text.trim() +
     (item.note ? '\n\nNote: ' + item.note.replace(/\s+/g, ' ').trim() : '') + '\n\nContext:\n' + [
-    'Board: ' + key + (total ? ', ' + done + ' of ' + total + ' steps done' : ', no steps yet') + '. It is already open in this session',
+    'Board: ' + key + (total ? ', ' + done + ' of ' + total + (total === 1 ? ' step' : ' steps') + ' done' : ', no steps yet') + '. It is already open in this session',
     from ? 'Conversation: ' + from.mention + ', ' + (from.noted ? 'where the idea was noted' : 'the last one on this board') + '. A copy is attached: look there for why the idea came up'
       : 'Conversation: none is left to read, so ask me when the reason for the idea is not clear',
     'Task: load the cockpit-refine skill and turn ' + item.id + ' into steps on this board with me. Ask me before you add them',
@@ -115,7 +115,8 @@ export function createHq({ store, updates, session, pending = () => [], sessions
   async function look(id) {
     if (homes.has(id)) return homes.get(id)
     const found = await session(id)
-    if (!found) return undefined
+    // A session that is gone does not come back.
+    if (!found) { homes.set(id, {}); return {} }
     if (found.cwd && !names.has(found.cwd)) names.set(found.cwd, await projectOf(found.cwd))
     const value = { project: found.cwd && names.get(found.cwd), parent: found.parent }
     homes.set(id, value)

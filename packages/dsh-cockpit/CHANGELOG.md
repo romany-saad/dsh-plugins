@@ -2,6 +2,13 @@
 
 ## 0.6.0-rc.13
 
+HQ now shows the whole of your work: every board by project, with its updates and its open ideas.
+
+- **HQ has two tabs, Updates and Inbox, and a list of projects.** Each project shows its open updates and its open ideas; pick one to see only its boards. Worktrees count as their main repository. The project with the latest update or idea comes first.
+- **The ideas of every board are in HQ,** also those on boards whose steps are all done. **Drop** one, with a short time to undo, or **Refine in new session**: it opens a session in that project, on that board, and gives the agent the idea and a copy of the conversation it was noted in.
+- **HQ lists the sessions that wait for your approval** or for your answer to a question prompt, and counts them as needing you.
+- **All sessions unattended asks before it turns on** and says what will happen. Turning it off leaves the sessions you switched on one by one as they are.
+- **A board's conversations stand on its own line in HQ,** the latest first, with the rest in a menu.
 - **Reopening a settled ask makes its step wait on you again.** This also happens when you or the agent reply in a settled ask. Before, the step stayed as it was, for example ready to do next, so the agent could start it before it had your answer: the known issue of 0.6.0-rc.12. A step that is already done or dropped stays so.
 - **Your new answer replaces the old one.** What you had decided in that ask comes off the step while the ask is open again. When it is settled, the step gets only what is kept then. What you decided in other asks stays.
 - **A count of updates is orange only when one of them needs you.** With only news it is grey, like the Inbox count. This goes for the **Updates** tab, each board in HQ and, on DSH 0.3, HQ's number in the left sidebar. Point at the number to read it in words, such as "4 open, 1 needs you".
@@ -9,7 +16,7 @@
 - **When you change your answer, the agent takes the latest one,** and is told not to ask which of the two holds.
 - **A new step no longer gets the number of a removed step** that an update still refers to.
 
-Restart DSH after the update: reloading the page is not enough. If you reopened an ask on 0.6.0-rc.12 and it is still open, and its step still shows your earlier answer, the step starts to wait on you with the next message in that ask.
+Restart DSH after the update: reloading the page is not enough. HQ then notes each board's project in its file (`project`), once; new ideas also keep the session they were noted in (`sessionId`). If you reopened an ask on 0.6.0-rc.12 and it is still open, and its step still shows your earlier answer, the step starts to wait on you with the next message in that ask.
 
 ## 0.6.0-rc.12
 

@@ -8,7 +8,7 @@ A task board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harn
 
 - **Six board tools** for the agent: open a board, read it, add steps, update them, keep its Inbox, and map the project process. A seventh writes updates.
 - **Updates**: short messages the agent writes for you when you are not following the chat. It asks for what only you can give, you answer with a click or a reply, and your words are kept on the step as a limit it works within.
-- **HQ**, in the left sidebar: the updates of every session in one place, and one switch to leave all sessions **unattended**.
+- **HQ**, in the left sidebar: the updates and the open ideas of every board in one place, by project, the sessions that wait for your approval, and one switch to leave all sessions **unattended**.
 - **An Inbox** for rough ideas noted for later, in a tab of its own, outside the steps until they are refined. The steps an idea becomes keep your words.
 - **The `cockpit-refine` and `cockpit-process` skills**, which turn ideas into requirements and discover the project development process.
 - **Per-project process map** in `.dsh/cockpit/process.yml`: ordered stages, exit checks, skills, and compact/expanded stage tracks on tasks.
@@ -17,7 +17,7 @@ A task board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harn
 - **A card per board tool call** in the chat.
 - **A small reader** for scripts, with no DSH needed.
 
-The panel and the strips run no command and do not change the board. Your answers and the Inbox's buttons go to the agent, and the agent makes the change.
+The panel and the strips run no command and do not change the board. Your answers and the Inbox's buttons go to the agent, and the agent makes the change. In HQ, **Drop** marks an idea as dropped at once, and **Refine in new session** starts a session.
 
 ## Install
 
@@ -110,13 +110,27 @@ Turn on **Unattended** at the top of the Board tab when you will not follow the 
 
 ### HQ
 
-**HQ** in the left sidebar lists the updates of all sessions, grouped by board, with links to the conversations. On DSH 0.3, its number counts what is on your list; DSH 0.2 shows no number there. **All sessions unattended** turns the mode on everywhere.
+**HQ** in the left sidebar shows every board of every project, in two tabs: **Updates** and **Inbox**.
 
-![HQ: the switch for all sessions, then each board's updates with links to its conversations; the sidebar entry counts three](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/hq.png)
+![HQ, the Updates tab: the projects with their two counts on the left, two sessions that wait for you on top, then each board's updates with links to its conversations](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/hq.png)
+
+- **Projects.** The list on the left has every project with its open updates and its open ideas. **Show all** shows all of them; pick one to see only its boards, in both tabs. A project is the git repository a session works in, and its worktrees count as the same project. The one with the latest update or idea is first; your own answers do not move it. On a narrow page the list is a menu.
+- **Conversations.** Each board's line links to its conversations, the latest first. **+5** opens the rest.
+- **Sessions that wait.** When a session waits for your approval, or for your answer to a question prompt, a line on top says so and opens it. It counts as needing you. An approval also waits when no DSH page is open, but not over a restart of DSH.
+- **All sessions unattended** turns the mode on everywhere, after a short explanation. Turn it off and the sessions you had switched on one by one stay on.
+
+On DSH 0.3, the number beside **HQ** counts the open updates and the sessions that wait; DSH 0.2 shows no number there.
+
+The **Inbox** tab lists the ideas that are still open, also those on boards whose steps are all done.
+
+![HQ, the Inbox tab: the open ideas of each board with Drop and Refine in new session, and a board with more conversations than fit on its line](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/hq-inbox.png)
+
+- **Refine in new session** opens a session in that project, on that board, and asks the agent to turn the idea into steps with you. The agent also gets a copy of the conversation the idea was noted in, or of the board's latest one for ideas from before 0.6.0, so it can see why it came up. It uses the model and the permissions you have set for new sessions.
+- **Drop** marks the idea as dropped, with **Undo** for 15 seconds.
 
 ### Limits
 
-- Each reply or **Resolve** on an ask starts a turn of the agent, which uses your model's quota like any message.
+- Each reply or **Resolve** on an ask starts a turn of the agent, which uses your model's quota like any message. So does **Refine in new session**, and the copied conversation can take up to about a fifth of what the model can hold; DSH shortens a longer one.
 - If the agent hands a check to a subagent and ends its turn, the update comes back to you with the note before the result is in.
 - A reply you send while the agent is in the middle of a step shows in the chat as plain text, with its instructions to the agent, until the agent reads it.
 - **Resolved** lists the 50 updates closed last, over all sessions. Older ones stay in the file.
@@ -144,7 +158,7 @@ Inbox items aren't steps. They don't count in progress, nothing can depend on th
 
 ### Refining items into steps
 
-Type `/cockpit-refine` to refine every open item, or `/cockpit-refine i3 i5` for some of them; **Refine** on an item does the same. The `cockpit-refine` skill then:
+Type `/cockpit-refine` to refine every open item, or `/cockpit-refine i3 i5` for some of them; **Refine** on an item does the same. [HQ](#hq) refines an idea in a new session instead. The `cockpit-refine` skill then:
 
 1. reads the board and finds what each item relates to: a parent, steps it depends on or blocks, and anything that already covers it;
 2. closes the gaps (goal, scope, acceptance, relations, risks), asking you only what it can't work out: in the chat, or in an update when you are away or the session is unattended;
