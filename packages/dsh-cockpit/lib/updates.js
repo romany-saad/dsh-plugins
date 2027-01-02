@@ -16,6 +16,8 @@ export const CONTEXT_THREADS = 10
 export const RESOLVED_SHOWN = 50
 
 const last = (list) => list[list.length - 1]
+/** The last message the agent got or wrote. */
+const lastRead = (t) => last(t.messages.filter((m) => !m.unsent))
 /** The user answered or resolved it, and the agent has not settled it yet. */
 export const withAgent = (t) => t.state === 'open' && t.pending !== undefined
 /** It is on the user's list: open, and not with the agent. */
@@ -26,7 +28,7 @@ export const isRunning = (t) => t.run?.state === 'running'
 export const userKnows = (t) => t.resolvedBy === 'user' || t.messages.some((m) => m.from === 'user')
 
 /** What the user wrote in a thread, in order: the agent names a message by its place here, from 1. A press of Resolve is not a message. */
-const wordsOf = (t) => t.messages.filter((m) => m.from === 'user' && !m.claim)
+const wordsOf = (t) => t.messages.filter((m) => m.from === 'user' && !m.claim && !m.unsent)
 /** The thread as the agent reads it: the user's messages carry the number that keep takes. */
 const numbered = (t) => { const words = wordsOf(t); return { ...t, messages: t.messages.map((m) => (words.includes(m) ? { n: words.indexOf(m) + 1, ...m } : m)) } }
 /**
@@ -49,7 +51,7 @@ function kept(t, keep) {
  * left to the agent; none when they did neither.
  */
 export function decisionsOf(t) {
-  const mine = t.messages.filter((m) => m.from === 'user')
+  const mine = t.messages.filter((m) => m.from === 'user' && !m.unsent)
   const words = wordsOf(t)
   if (words.length || t.kept) return words.filter((_, i) => !t.kept || t.kept.includes(i + 1)).map((m) => ({ update: t.id, question: m.question ?? t.title, answer: m.text, at: m.at }))
   return mine.length || t.resolvedBy === 'user' ? [{ update: t.id, question: t.title, at: last(mine)?.at ?? t.updatedAt }] : []
@@ -112,7 +114,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
       if (read?.format !== UPDATES_FORMAT || read.version !== 1 || !Array.isArray(read.threads)) throw new Error('not a version 1 ' + UPDATES_FORMAT + ' file')
       for (const t of read.threads) {
         if (!t.pending) continue
-        if (starting) lost.add(t.pending.id)
+        // One that still waits in the agent's queue comes back with the session.
+        if (starting && !t.pending.queued) lost.add(t.pending.id)
         if (lost.has(t.pending.id)) { delete t.pending; t.returned = true }
       }
       memory = read
@@ -145,21 +148,35 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
   }
   // Messages an agent has in its turn: until then it cannot have acted on them.
   const taken = new Set()
-  const settled = (t) => { delete t.pending; delete t.returned; delete t.unreachable }
+  const settled = (t) => { delete t.pending; delete t.returned; delete t.unreachable; delete t.unsent }
   const reopen = (t) => { t.state = 'open'; delete t.resolvedBy; delete t.reason; delete t.kept }
   /** The user's turn is over: the thread is the agent's until it resolves or replies. */
   const hand = (t, messageId, message) => {
     t.messages.push({ from: 'user', ...message, at: now(), messageId })
     reopen(t)
+    // Earlier messages the agent has not read either: they wait with this one.
+    const also = unseen(t) ? [...(t.pending.also ?? []), t.pending.id] : []
     settled(t)
     delete t.signal
-    t.pending = { id: messageId }
+    t.pending = { id: messageId, queued: true, ...(also.length ? { also } : {}) }
     t.updatedAt = last(t.messages).at
     return t
   }
-  const unseen = (t) => t.pending !== undefined && !taken.has(t.pending.id)
+  const unseen = (t) => t.pending !== undefined && ((t.pending.also ?? []).some((id) => !taken.has(id)) || (t.pending.queued === true && !taken.has(t.pending.id)))
+  const waitingIds = (t) => [...(t.pending.also ?? []), t.pending.id]
+  /** One of the user's messages is no longer on its way; true when it was the last. */
+  const drop = (t, id) => {
+    const left = waitingIds(t).filter((x) => x !== id)
+    if (!left.length) { delete t.pending; return true }
+    t.pending.id = left.pop()
+    if (taken.has(t.pending.id)) delete t.pending.queued
+    else t.pending.queued = true
+    if (left.length) t.pending.also = left
+    else delete t.pending.also
+    return false
+  }
   const checkSeen = (t) => {
-    if (unseen(t)) throw new BoardError('invalid_input', 'The user has just answered in ' + t.id + ' and you have not read it: it comes with your next step. Read it, then resolve or reply.')
+    if (unseen(t)) throw new BoardError('invalid_input', 'The user has answered in ' + t.id + ' and you have not read it yet: it comes to you in your next turn, or sooner when they send it now. Leave the thread until then.')
   }
   const checkSettles = (t) => {
     checkSeen(t)
@@ -191,11 +208,45 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     /** What the user decided in a step's resolved updates. */
     decided: (board, step) => current().threads.filter((t) => t.state === 'resolved' && t.step === step && t.board === board).flatMap(decisionsOf),
     /** Ids of the user's messages the session's agent has not settled. */
-    pendingOf: (sessionId) => current().threads.filter((t) => t.sessionId === sessionId && withAgent(t)).map((t) => t.pending.id),
-    take: (messageId) => { taken.add(messageId) },
+    pendingOf: (sessionId) => current().threads.filter((t) => t.sessionId === sessionId && withAgent(t)).flatMap(waitingIds),
+    /** The session's open threads with an answer its agent has not read. */
+    isUnread: (t) => withAgent(t) && unseen(t),
+    /** The user's messages in the same thread that wait as well. */
+    besides: (messageId) => current().threads.filter((t) => withAgent(t) && waitingIds(t).includes(messageId)).flatMap(waitingIds).filter((id) => id !== messageId),
+    /** The agent has it in its turn: known at once, and kept for after a restart. */
+    take: (messageId) => {
+      taken.add(messageId)
+      return change((s) => {
+        for (const t of s.threads) {
+          if (!withAgent(t) || !waitingIds(t).includes(messageId)) continue
+          if (t.pending.id === messageId) delete t.pending.queued
+          else drop(t, messageId)
+        }
+      })
+    },
+    /** The turn ended before it began to work on it, and DSH put it back in the queue. */
+    untake: (messageId) => {
+      taken.delete(messageId)
+      return change((s) => { for (const t of s.threads) if (withAgent(t) && t.pending.id === messageId) t.pending.queued = true })
+    },
+    /** Taken out of the queue: the agent never got it. The words stay, and the thread is the user's again. */
+    unsend: (messageId) => change((s) => {
+      for (const t of s.threads) {
+        if (!withAgent(t) || !waitingIds(t).includes(messageId)) continue
+        const m = t.messages.find((x) => x.messageId === messageId)
+        if (m) m.unsent = true
+        if (drop(t, messageId)) t.unsent = true
+      }
+    }),
+    messageText: (messageId) => current().threads.flatMap((t) => t.messages).find((m) => m.messageId === messageId)?.text,
+    /** Changed in the queue: the thread shows what the agent will read. */
+    edited: (messageId, value) => change((s) => {
+      const m = s.threads.flatMap((t) => t.messages).find((x) => x.messageId === messageId)
+      if (m && !m.claim) m.text = value
+    }),
     /** Back on the user's list: the agent's turn ended and it neither resolved nor replied. */
     giveBack: (messageIds) => change((s) => {
-      for (const t of s.threads) if (withAgent(t) && messageIds.includes(t.pending.id)) { delete t.pending; t.returned = true }
+      for (const t of s.threads) for (const id of messageIds) if (withAgent(t) && waitingIds(t).includes(id) && drop(t, id)) t.returned = true
     }),
     /** Put a thread back as it was, or take a new one away, when its step could not be written. */
     restore: (thread) => change((s) => { s.threads = s.threads.map((t) => (t.id === thread.id ? thread : t)) }),
@@ -327,6 +378,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
   }
 }
 
+/** The user's own words in a reply as the agent gets it, which they may have changed in DSH's queue. */
+export const replyWords = (content) => /^My reply to update U\d+ \("[^\n]*"\):\n\n([^]*?)(?:\n\n\(Before this turn ends[^\n]*\))?$/.exec(content.trim())?.[1].trim() || content.trim()
 /** What the agent receives when the user answers in a thread. The footer stays one line: the chat card cuts it off. */
 export const replyPrompt = (t, value) => 'My reply to update ' + t.id + ' ("' + t.title + '"):\n\n' + value.trim() +
   '\n\n(Before this turn ends, settle it there with board_updates: resolve it if this answers it, or reply if something is missing. ' +
@@ -398,8 +451,8 @@ export function updatesContext(updates, sessionId) {
     for (const t of found.slice(-CONTEXT_THREADS)) lines.push('- ' + t.id + ' "' + t.title + '"' + say(t))
     if (found.length > CONTEXT_THREADS) lines.push('- and ' + (found.length - CONTEXT_THREADS) + ' older')
   }
-  list('Open updates of this session:', threads.filter((t) => t.state === 'open'), (t) => (t.step !== undefined ? ' (step ' + t.step + ')' : '') + (isRunning(t) ? ': the user is running its command now; the result comes to you when it ends' : withAgent(t) || last(t.messages)?.from === 'user'
-    ? ': the user ' + (last(t.messages)?.ran ? 'ran its command: check what it did, then' : last(t.messages)?.claim ? 'says this is resolved: check it, then' : 'answered:') + ' resolve it or reply in it before this turn ends'
+  list('Open updates of this session:', threads.filter((t) => t.state === 'open'), (t) => (t.step !== undefined ? ' (step ' + t.step + ')' : '') + (isRunning(t) ? ': the user is running its command now; the result comes to you when it ends' : updates.isUnread(t) ? ': the user has answered; you get it in your next turn, so leave the thread until then' : withAgent(t) || lastRead(t)?.from === 'user'
+    ? ': the user ' + (lastRead(t)?.ran ? 'ran its command: check what it did, then' : lastRead(t)?.claim ? 'says this is resolved: check it, then' : 'answered:') + ' resolve it or reply in it before this turn ends'
     : t.fyi ? ': news the user may not have read'
     : userKnows(t) ? ': waiting for the user; do not ask again' : ': the user has not answered and may not have read it; do not ask again'))
   list('Resolved by you alone, so the user may not know about them:', threads.filter((t) => t.state === 'resolved' && !userKnows(t)), () => '')

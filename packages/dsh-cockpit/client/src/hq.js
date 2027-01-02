@@ -2,17 +2,17 @@
 // by project. An import-free module (client/build.mjs inlines it); the host's
 // half is lib/hq.js, and the cards and counts come from makeUpdates.
 export const HQ_CSS = [
-  '.dshc-hq{container:dshc-hq/inline-size;padding:24px 16px}.dshc-hqin{max-width:1028px;margin:0 auto}.dshc-hqin h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
-  '.dshc-hqbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 12px 20px}',
+  '.dshc-hq{container:dshc-hq/inline-size;padding:24px 16px}.dshc-hqin{max-width:1028px;margin:0 auto}.dshc-hqin h1{margin:0 12px 4px;font-size:20px;line-height:28px;font-weight:600}',
+  '.dshc-hqbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px;padding:8px 12px}',
   '.dshc-hqbar .dshc-vsw button{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;font-size:13px}.dshc-hqbar .dshc-n,.dshc-pjh .dshc-n,.dshc-bline>.dshc-n{margin:0}',
   '.dshc-pi{display:inline-flex;flex:none;width:14px;height:14px}.dshc-pi svg{width:14px;height:14px}',
   '.dshc-hqgrid{display:grid;grid-template-columns:224px minmax(0,1fr);gap:0 24px;padding:0 12px 24px 4px}.dshc-hqmain{display:flex;flex-direction:column;gap:28px;min-width:0}',
   // The projects: a name and two fixed columns of numbers, under the icons that say what they count.
-  '.dshc-pl{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}',
+  '.dshc-pl{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:60px;max-height:calc(100vh - 72px);overflow-y:auto}',
   '.dshc-pl button{display:flex;flex:none;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;color:var(--dshc-p);text-align:left;cursor:pointer}',
   '.dshc-pl button:hover{background:var(--dshc-l1)}.dshc-pl button[aria-current]{background:var(--dshc-l2);font-weight:500}.dshc-pl .dshc-trunc,.dshc-pmi .dshc-trunc{flex:1}',
   '.dshc-plh{display:flex;justify-content:flex-end;padding:0 8px 2px}',
-  '.dshc-pp{display:inline-flex;flex:none;gap:8px}.dshc-pc{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;width:24px;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dshc-s)}.dshc-pc[data-ask]{color:var(--dshc-warn);font-weight:500}',
+  '.dshc-pair{display:inline-flex;flex:none;gap:8px}.dshc-pc{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;width:24px;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dshc-s)}.dshc-pc[data-ask]{color:var(--dshc-warn);font-weight:500}',
   '.dshc-plm{display:none;margin-bottom:16px}.dshc-plb{display:flex;align-items:center;gap:10px;max-width:100%;height:36px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;font-weight:500;color:var(--dshc-p);cursor:pointer}.dshc-plb>svg{flex:none}.dshc-plb .dshc-pc{width:auto}',
   '.dshc-pmi{display:flex;align-items:center;gap:12px;width:min(244px,70vw)}',
   '.dshc-pj{display:flex;flex-direction:column;gap:20px}.dshc-pjh{display:flex;align-items:center;gap:8px;margin:0;padding-bottom:8px;border-bottom:1px solid var(--dshc-border);font-size:15px;line-height:22px;font-weight:600}.dshc-pjh svg{flex:none}.dshc-pjh .dshc-n{font-size:13px}',
@@ -32,6 +32,7 @@ export const HQ_CSS = [
   '.dshc-rf-note{margin-top:6px;font-size:var(--dsh-content-font-size-secondary,13px);line-height:20px;color:var(--dsw-alias-label-secondary)}',
   '.dshc-rf-more{display:flex;align-items:center;gap:4px;margin:8px 0 0 -3px;padding:0;border:0;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer}',
   '.dshc-rf-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:12px;line-height:18px}.dshc-rf-dl dt{color:var(--dsw-alias-label-secondary)}.dshc-rf-dl dd{margin:0}',
+  '@media (max-height:480px){.dshc-pl{top:12px;max-height:calc(100vh - 24px)}}',
   '@container dshc-hq (max-width:720px){.dshc-hqgrid{display:block;padding:0 12px 24px}.dshc-pl{display:none}.dshc-plm{display:block}}',
 ].join('\n')
 
@@ -101,9 +102,9 @@ export function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, ru
   /** A project's two numbers, in fixed columns; nothing stands for zero. */
   function Pair({ c, icons }) {
     const one = (n, words, ask, i) => h('span', { className: 'dshc-pc', 'data-ask': ask ? '' : undefined, ...(n ? { role: 'img', title: words, 'aria-label': ' ' + words } : {}) }, n ? [icons ? h('span', { key: 'i', className: 'dshc-pi' }, i) : null, short(n)] : null)
-    return h('span', { className: 'dshc-pp' }, one(c.up, upWords(c), c.asks, mail()), one(c.ideas, inWords(c), false, tray()))
+    return h('span', { className: 'dshc-pair' }, one(c.up, upWords(c), c.asks, mail()), one(c.ideas, inWords(c), false, tray()))
   }
-  const Heads = () => h('span', { className: 'dshc-pp' }, h('span', { className: 'dshc-pc', title: 'Updates' }, mail()), h('span', { className: 'dshc-pc', title: 'Ideas in the inbox' }, tray()))
+  const Heads = () => h('span', { className: 'dshc-pair' }, h('span', { className: 'dshc-pc', title: 'Updates' }, mail()), h('span', { className: 'dshc-pc', title: 'Ideas in the inbox' }, tray()))
 
   /** A board's conversations, latest first: as many as fit on its line, the rest in a menu. */
   function Links({ ids, titles, openSession }) {
@@ -234,7 +235,7 @@ export function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, ru
     }).filter(Boolean)
     return h('div', { className: 'dshc-hq', 'data-updates-page': '' }, h('div', { className: 'dshc-hqin' },
       h('h1', null, 'HQ'),
-      h('div', { className: 'dshc-hqbar' },
+      h('div', { className: 'dshc-hqbar dshc-sticky' },
         h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'HQ' }, tabButton('updates', mail(), 'Updates', all.up, upWords(all), all.asks), tabButton('inbox', tray(), 'Inbox', all.ideas, inWords(all))),
         h(Toggle, { label: 'All sessions unattended', checked: Boolean(data.unattendedAll), title: data.unattendedAll ? 'On: the agents\' news and questions come here' : 'For when you are not following the chats: every agent puts news and questions here',
           onChange: (on) => (on && host('Modal') && host('Button') ? setAsking(true) : turn(on)) })),

@@ -43,6 +43,8 @@ test('the context tells apart what the user answered, has not answered, and may 
   assert.match(updatesContext(updates, 'a'), /U1 .*has not answered.*do not ask again/)
   assert.equal(updatesContext(updates, 'b'), '')
   await updates.userReply('U1', 'Redirect', 'm1')
+  assert.match(updatesContext(updates, 'a'), /U1 .*you get it in your next turn/)
+  await updates.take('m1')
   assert.match(updatesContext(updates, 'a'), /U1 .*the user answered: resolve it or reply in it before this turn ends/)
   await tool({ action: 'post', title: 'Build done', text: 'It works.' }, exec('a'))
   await tool({ action: 'resolve', id: 'U2', reason: 'Nothing left' }, exec('a'))
@@ -81,6 +83,7 @@ test('two DSH processes on one home keep each other\'s threads, and an answer lo
   assert.deepEqual(two.updates.view('b').threads.map((t) => t.id).sort(), ['U1', 'U2', 'U3'])
   // one is at work on an answer and stops: a process started after that gives it back, whatever two writes later.
   await one.updates.userReply('U1', 'Redirect', 'm1')
+  await one.updates.take('m1')
   const three = await make(one.dataDir)
   await two.tool(question, exec('b'))
   assert.deepEqual([three.updates.get('U1').pending, three.updates.get('U1').returned], [undefined, true])

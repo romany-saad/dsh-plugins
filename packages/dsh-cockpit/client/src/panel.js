@@ -16,7 +16,7 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, queueRule, signalDefinition, withAgent, withAsks } = require('./updates.js')
 const { HQ_CSS, makeHq, parseRefine } = require('./hq.js')
 const REFINE_NODE = 'cockpit-refine-idea'
 const refineDefinition = messageCard(REFINE_NODE, parseRefine)
@@ -73,6 +73,10 @@ const CSS = [
   TOKENS,
   '[data-dsh-cockpit-board]{box-sizing:border-box;height:100%;overflow:auto;color:var(--dshc-p);font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}',
   '[data-dsh-cockpit-board] *{box-sizing:border-box}',
+  // The top stays while the rest scrolls: over the cards and their light, and, as the board is a layer of its own, under DSH's
+  // menus. What is scrolled to or focused stops below it. In a very low window it scrolls along, as it would take most of it.
+  '[data-dsh-cockpit-board]{isolation:isolate;scroll-padding-top:100px}.dshc-sticky{position:sticky;top:0;z-index:3;background:var(--dshc-l0);border-bottom:1px solid var(--dshc-border)}.dshc-sticky *{scroll-margin-top:-100px}',
+  '@media (max-height:480px){[data-dsh-cockpit-board]{scroll-padding-top:0}.dshc-sticky{position:static}}',
   '.dshc-mono{font-family:' + MONO + ';font-variant-ligatures:none}',
   '.dshc-trunc{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.dshc-wrap{display:block;min-width:0;overflow-wrap:anywhere}',
@@ -103,6 +107,7 @@ const CSS = [
   '.dshc-cmd code{font-family:' + MONO + ';font-size:12px;line-height:18px;padding:3px 0;color:var(--dshc-p);white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}',
   // The host's small outline button (ui-primitives Button, variant outline, size sm), 24 px tall in a box.
   '.dshc-btn{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:var(--dsw-radius-sm,6px);border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));background:transparent;color:var(--dshc-p);font:inherit;font-size:12px;font-weight:500;line-height:1;cursor:pointer;white-space:nowrap;flex:none}',
+  '.dshc-btn:disabled{opacity:.5;cursor:default}',
   '.dshc-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
   '.dshc-btn[data-copy-state=failed]{color:var(--dshc-err)}',
   '.dshc-prob{display:grid;grid-template-columns:16px minmax(0,1fr) 20px;column-gap:8px;align-items:start;width:100%;min-height:28px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dshc-p);text-align:left;cursor:pointer}',
@@ -315,7 +320,7 @@ const CSS = [
   '.dshc-ibnote[data-kind=busy]{color:var(--dshc-err)}',
   '.dshc-strip .dshc-inb{flex:none;padding:0;border:0;background:none;font:inherit;color:var(--dshc-s);cursor:pointer}.dshc-strip .dshc-inb:hover{color:var(--dshc-p);text-decoration:underline}',
   // The line on top of Tasks and Updates: the info accent, as nothing in the Inbox waits for the user.
-  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:8px 12px 0;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
+  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:0 12px 8px;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
   '.dshc-inl span:nth-child(2){flex:1 1 auto;min-width:0}.dshc-inl svg{flex:none}',
   '.dshc-inl:hover{background:color-mix(in srgb,var(--dshc-info) 18%,transparent)}.dshc-inl:focus-visible{outline:2px solid var(--dshc-info);outline-offset:1px}',
   '.dshc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px;gap:6px}',
@@ -681,7 +686,7 @@ function Meta({ c, bar, parent, ask, openUpdate }) {
   // The ask's tag below says who has it: not twice.
   if (c.line && !(ask && c.line === 'Waiting on ' + agentWait(ask))) lines.push(h('span', { key: 'line', className: 'dshc-wrap', 'data-line': '' }, c.line))
   // The step's open ask, in the Updates list: with the user, or with the agent after an answer.
-  if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (withAgent(ask) ? ' dshc-tag-info' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, withAgent(ask) ? [spinner(10), ask.id + ' is with the agent'] : 'asks you: ' + ask.id))
+  if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (ask.queued ? '' : withAgent(ask) ? ' dshc-tag-info' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, ask.queued ? ask.id + ' is queued' : withAgent(ask) ? [spinner(10), ask.id + ' is with the agent'] : 'asks you: ' + ask.id))
   c.wrote.forEach((w, i) => lines.push(h('span', { key: 'w' + i, className: 'dshc-wrap', 'data-wrote': '' }, w)))
   c.decisions.forEach((d, i) => lines.push(h('span', { key: 'd' + i, className: 'dshc-wrap dshc-decided', 'data-decision': '' }, d)))
   if (c.blockedBy.length) {
@@ -1396,8 +1401,9 @@ function BoardBody(props) {
   // Another session's ask on the same board is in HQ, not in this session's list.
   const openUpdate = (t) => { want(t.id); if (t.sessionId === sessionId) setTab('updates'); else if (openUpdates) openUpdates() }
   return h('div', { 'data-dsh-cockpit-board': '' },
-    h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
-    tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null,
+    h('div', { className: 'dshc-sticky', 'data-board-top': '' },
+      h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
+      tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null),
     tab === 'inbox' ? h(InboxBody, props)
       : tab === 'updates'
       ? h(UpdatesView, { ...updates, sessionId, now, openPage: openUpdates })
@@ -1647,6 +1653,11 @@ function apply(ctx) {
           inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }), openInbox: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'inbox' } }) }),
         }, View))
         chatCtx.uiConversation.events.register(definition)
+      }
+      // In DSH's list of queued messages, one line in place of the text the agent gets.
+      if (chatCtx.uiConversation.userText) {
+        chatCtx.effect(() => chatCtx.uiConversation.userText.register(queueRule), 'dsh-cockpit: queued messages')
+        chatCtx.slots.inject('conversation.user.text.node', () => chatCtx.slots.register({ name: 'conversation.user.text.node', key: queueRule.id }, ({ node }) => h('span', null, node.data.text)))
       }
     })
     ctx.inject(['contextMenus'], (menuCtx) => {

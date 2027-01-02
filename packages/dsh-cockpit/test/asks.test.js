@@ -33,7 +33,8 @@ async function rig(dataDir) {
   const handler = createUpdatesHandler({ updates, asks, deliver, signal: async () => { r.signals += 1 } })
   r.click = async (body) => { const res = await handler(new Request('http://x/', { method: 'POST', body: JSON.stringify({ sessionId: 'a', id: 'U1', ...body }) })); return { status: res.status, body: await res.json() } }
   r.agent = { status: 'running', session: { id: 'a' } }
-  r.takes = (turn) => ctx.emit('agent/inbox/claimed', { agent: r.agent, message: sent.at(-1).message ?? { source: { kind: 'user', rpcId: sent.at(-1).messageId } }, turn })
+  let took = 0
+  r.takes = (turn) => { for (; took < sent.length; took += 1) ctx.emit('agent/inbox/claimed', { agent: r.agent, message: sent[took].message ?? { source: { kind: 'user', rpcId: sent[took].messageId } }, turn }) }
   r.ends = async (turn) => { ctx.emit('session/event', { id: 'a' }, { type: 'turn/end', data: { turn } }); await settle() }
   r.idles = async () => { r.agent.status = 'idle'; ctx.emit('agent/status', { agent: r.agent, status: 'idle' }); await settle() }
   r.step = async (item = '1') => (await store.read('shop')).tasks.find((t) => t.item === item)
@@ -80,7 +81,7 @@ test('a reply hands the thread to the agent, which resolves it: the user\'s word
   assert.match(r.sent[0].text, /^My reply to update U1 /)
   assert.equal((await r.step()).status, 'waiting', 'until the agent settles it')
   const early = await r.tool({ action: 'resolve', id: 'U1', reason: 'done' }, exec('a'))
-  assert.match(early.message, /has just answered/, 'the agent cannot settle an answer it has not read')
+  assert.match(early.message, /you have not read it yet: it comes to you in your next turn/, 'the agent cannot settle an answer it has not read')
   r.takes(4)
   const out = await r.tool({ action: 'resolve', id: 'U1', reason: 'Leaving the links', status: 'now' }, exec('a'))
   assert.deepEqual([out.thread.state, out.step.status, out.step.waitingOn], ['resolved', 'now', undefined])
@@ -215,6 +216,9 @@ test('after a restart what was with the agent is on the user\'s list again', asy
   const r = await rig()
   await r.tool(ask, exec('a'))
   await r.click({ action: 'reply', text: 'Redirect' })
+  r.takes(1)
+  await r.ends(0)
+  await r.updates.take('x')
   const again = await rig(r.dataDir)
   assert.deepEqual([threadWaits(again.updates.get('U1')), again.updates.get('U1').returned], [true, true])
   assert.equal((await again.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))).step.decisions[0].answer, 'Redirect')
@@ -328,10 +332,11 @@ test('after a restart a reopened ask still holds its step, also one an older ver
   const old = await readFile(r.store.file('shop'), 'utf8')
   await r.click({ action: 'reply', text: 'Do not ask' })
   let again = await rig(r.dataDir)
-  assert.deepEqual([threadWaits(again.updates.get('U1')), (await again.step()).status, (await again.step()).decisions], [true, 'waiting', undefined])
+  assert.deepEqual([withAgent(again.updates.get('U1')), (await again.step()).status, (await again.step()).decisions], [true, 'waiting', undefined])
   // 0.6.0-rc.12 left the step as it was.
   await writeFile(r.store.file('shop'), old)
   again = await rig(r.dataDir)
+  await again.updates.giveBack(again.updates.pendingOf('a'))
   await again.click({ action: 'reply', text: 'Really not' })
   assert.deepEqual([(await again.step()).status, (await again.step()).decisions], ['waiting', undefined])
   again.takes(1)

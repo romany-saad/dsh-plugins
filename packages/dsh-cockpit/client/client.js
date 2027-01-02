@@ -1347,7 +1347,7 @@ function holdLight(el) {
 }
 
 const UPDATES_CSS = [
-  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
+  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
   '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}[data-updates-badge]{margin:0}',
@@ -1355,6 +1355,8 @@ const UPDATES_CSS = [
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
   // With the agent: the words say it, in DSH's info blue, beside a still mark, as the card's light already moves.
   '.dshc-with{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding-right:2px;font-size:12px;line-height:16px;font-weight:500;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));white-space:nowrap}',
+  // In the queue nothing is being worked on yet: still, and in no colour of its own.
+  '.dshc-queued{display:inline-flex;align-items:center;gap:8px;min-height:26px;padding-right:2px;font-size:12px;line-height:16px;white-space:nowrap}.dshc-queued-w{display:inline-flex;align-items:center;gap:5px;font-weight:500;color:var(--dshc-s)}.dshc-upnote.dshc-upquiet{color:var(--dshc-s)}.dshc-unsent{display:block;text-align:right;color:var(--dshc-warn)}',
   '.dshc-tag-info [data-state=ongoing]{flex:none;color:inherit}',
   '.dshc-tag-info{gap:5px;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));background:color-mix(in srgb,var(--dshc-info) 12%,transparent)}',
   '.dshc-upacts{display:flex;gap:6px}',
@@ -1385,7 +1387,6 @@ const UPDATES_CSS = [
   '.dshc-upf{display:flex;align-items:flex-end;gap:6px;padding:0 10px 10px}',
   '.dshc-upf textarea{flex:1 1 auto;min-width:0;min-height:28px;max-height:160px;resize:none;field-sizing:content;padding:4px 8px;border-radius:var(--dsw-radius-sm,6px);border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));background:var(--dshc-l0);color:var(--dshc-p);font:inherit;font-size:13px;line-height:18px}',
   '.dshc-upf .dshc-btn{height:28px}',
-  '.dshc-btn:disabled{opacity:.5;cursor:default}',
   '.dshc-uperr{margin:0;padding:0 10px 10px;font-size:12px;line-height:16px;color:var(--dshc-err)}',
   '.dshc-reply{display:flex;flex-direction:column;align-items:flex-end;gap:6px}',
   '.dshc-reply-w{max-width:min(calc(var(--dsh-chat-content-width,748px)*.702),82%);min-width:0}',
@@ -1400,12 +1401,12 @@ const UPDATES_CSS = [
   '.dshc-sig svg{flex:none;color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 80%,var(--dsw-alias-label-primary))}.dshc-sig[data-action=reopened] svg{color:inherit}',
   '.dshc-sig span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   // A command and its run: one box, the run's head and output under the command.
-  '.dshc-run{margin:0 10px 10px;border:1px solid var(--dshc-border);border-radius:8px;overflow:hidden;background:var(--dshc-l2)}.dshc-up .dshc-run .dshc-cmd{margin:0;border:0;border-radius:0;background:none;padding:6px 6px 6px 10px}.dshc-runc{min-width:0}.dshc-runc code{display:block}.dshc-runb{display:flex;gap:4px}.dshc-play{min-width:26px;height:24px;padding:0 5px;justify-content:center}.dshc-word{display:inline-block;max-width:100%;text-indent:0}.dshc-runc code,.dshc-rd pre code{display:block;counter-reset:dshc-line}.dshc-line{display:block;min-height:18px;padding-left:2ch;text-indent:-2ch}.dshc-line[data-numbered]{position:relative;padding-left:3ch;text-indent:0;counter-increment:dshc-line}.dshc-line[data-numbered]::before{content:counter(dshc-line);position:absolute;left:0;width:2ch;text-align:right;color:var(--dshc-s);opacity:.75}',
+  '.dshc-cmdbox{margin:0 10px 10px;border:1px solid var(--dshc-border);border-radius:8px;overflow:hidden;background:var(--dshc-l2)}.dshc-up .dshc-cmdbox .dshc-cmd{margin:0;border:0;border-radius:0;background:none;padding:6px 6px 6px 10px}.dshc-runc{min-width:0}.dshc-runc code{display:block}.dshc-runb{display:flex;gap:4px}.dshc-play{min-width:26px;height:24px;padding:0 5px;justify-content:center}.dshc-word{display:inline-block;max-width:100%;text-indent:0}.dshc-runc code,.dshc-rd pre code{display:block;counter-reset:dshc-line}.dshc-line{display:block;min-height:18px;padding-left:2ch;text-indent:-2ch}.dshc-line[data-numbered]{position:relative;padding-left:3ch;text-indent:0;counter-increment:dshc-line}.dshc-line[data-numbered]::before{content:counter(dshc-line);position:absolute;left:0;width:2ch;text-align:right;color:var(--dshc-s);opacity:.75}',
   '.dshc-runn{display:flex;gap:6px;margin:0;padding:6px 10px;border-top:1px solid var(--dshc-border);font-size:12px;line-height:18px;color:var(--dshc-s)}.dshc-runn svg{flex:none;margin-top:2px}',
   '.dshc-runo{border-top:1px solid var(--dshc-border);background:var(--dshc-l0)}.dshc-runh{display:flex;align-items:center;gap:6px;min-height:34px;padding:4px 6px 4px 10px;font-size:12px;line-height:18px;color:var(--dshc-s)}.dshc-runh b{font-weight:500;color:var(--dshc-p)}.dshc-runh>:last-child{flex:none;max-width:50%;margin-left:auto}.dshc-runh>span:nth-of-type(2){min-width:0;overflow-wrap:anywhere}.dshc-runh svg{flex:none}.dshc-runs{text-align:right}',
   '.dshc-runo pre,.dshc-rd pre{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}.dshc-rd pre code{font:inherit}.dshc-runo pre{padding:0 10px 8px;max-height:300px;overflow-y:auto;color:var(--dshc-s)}.dshc-runm{margin:0 10px 4px;font-size:12px;color:var(--dshc-s)}',
   '.dshc-runok,.dshc-runbad,.dshc-runoff{display:inline-flex}.dshc-runok,.dshc-sig .dshc-runok svg{color:var(--dshc-ok-mark,var(--dsw-alias-state-success-primary))}.dshc-runbad,.dshc-sig .dshc-runbad svg{color:var(--dsw-alias-state-error-primary)}.dshc-runoff,.dshc-sig .dshc-runoff svg{color:var(--dsw-alias-label-secondary)}',
-  '.dshc-up[data-with-agent] .dshc-run{background:var(--pane) border-box;border-color:var(--edge)}.dshc-up[data-with-agent] .dshc-run :is(.dshc-runo,.dshc-cmd){background:none}',
+  '.dshc-up[data-with-agent] .dshc-cmdbox{background:var(--pane) border-box;border-color:var(--edge)}.dshc-up[data-with-agent] .dshc-cmdbox :is(.dshc-runo,.dshc-cmd){background:none}',
   '.dshc-rd{font-size:14px;line-height:22px}.dshc-rd pre{max-height:34vh;overflow-y:auto;padding:10px 12px;border-radius:8px;background:var(--dshc-l2);border:1px solid var(--dshc-border)}.dshc-rd h4{margin:14px 0 2px;font-size:13px;line-height:20px;font-weight:500;color:var(--dshc-s)}.dshc-rd p,.dshc-rd ul{margin:0;overflow-wrap:anywhere}.dshc-rd ul{padding-left:18px}.dshc-rd b{font-weight:500;color:var(--dshc-p)}.dshc-rd :is(.dshc-rdw,.dshc-rdwarn){display:flex;gap:6px;margin-top:8px;font-size:13px;line-height:20px;color:var(--dshc-s)}.dshc-rd .dshc-rdwarn{margin:0 0 10px;color:var(--dshc-warn)}.dshc-rd svg{flex:none;margin-top:3px}.dshc-rd .dshc-rdn{margin-top:2px;font-size:13px;color:var(--dshc-s)}',
   '.dshc-done-h{display:flex;align-items:center;gap:4px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;font-weight:500;color:var(--dshc-s);cursor:pointer}',
 ].join('\n')
@@ -1455,8 +1456,20 @@ const signalDefinition = {
   },
 }
 
+/** What the agent gets from Updates, as one line for DSH's list of queued messages; null for any other text. */
+function queueLine(text) {
+  const reply = parseReply(text)
+  if (reply) return 'Reply to ' + reply.id + ': ' + reply.text
+  const m = /^<system-reminder>\nThe user (says|ran the command of) update (U\d+) \("([^\n]*)"\) (?:is resolved|from the card\. It ([^\n]*)\.\n)/.exec(text)
+  return m ? (m[1] === 'says' ? 'Resolve ' + m[2] : 'You ran the command of ' + m[2] + ': it ' + m[4].replace('by the user', 'by you')) + ' · ' + m[3] : null
+}
+/** DSH's rule for such a text (uiConversation.userText): all of it, or nothing. */
+const queueRule = { id: 'rs-dsh-cockpit-queued', order: 5, match(text, from) { const line = from === 0 ? queueLine(text) : null; return line === null ? undefined : { id: this.id, start: 0, end: text.length, data: { text: line } } } }
+
 /** The user answered or resolved it, and the agent has not settled it yet. */
 const withAgent = (t) => t.state === 'open' && Boolean(t.pending)
+/** The agent works on it, or has it in its running turn: not in DSH's queue any more. */
+const atWork = (t) => withAgent(t) && !t.queued
 /** On the user's list: open, and not with the agent. */
 const threadWaits = (t) => t.state === 'open' && !t.pending && !isRunning(t)
 /** The user runs its command, and it has not ended. */
@@ -1614,6 +1627,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyB
     React.useEffect(() => { setFull(undefined) }, [run && run.id, run && run.state])
     // The command that ran, when the agent has asked for another one since.
     const other = run && run.command !== t.command
+    const unsent = Boolean(run) && t.messages.some((m) => m.ran === run.id && m.unsent)
     const offer = t.offer || {}
     const host = primitives() || {}
     const play = offer.cwd && threadWaits(t) && host.Modal && host.Button
@@ -1639,13 +1653,13 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyB
     const result = run ? h('div', { className: 'dshc-runo', 'data-run': run.state },
       h('div', { className: 'dshc-runh', role: 'status' }, isRunning(t) ? spinner() : runIcon(run.state), h('span', null, h('b', null, runTitle(run)), runDetail(run)),
         isRunning(t) ? h('button', { type: 'button', className: 'dshc-btn', onClick: () => act({ action: 'stop', id: t.id, run: run.id }).catch((e) => setError(e.message)) }, hostIcon('IconStopFillRegular', 12), 'Stop')
-          : h('span', { className: 'dshc-runs' }, t.unreachable ? 'The agent did not get it' : gotWords(run))),
+          : h('span', { className: 'dshc-runs' }, t.unreachable || unsent ? 'The agent did not get it' : t.queued ? '' : gotWords(run))),
       run.cut && full !== undefined ? h('p', { className: 'dshc-runm' }, 'Only the end was kept.') : null,
       full === undefined && run.more ? h('button', { type: 'button', className: 'dshc-uplink dshc-runm', onClick: earlier }, run.cut ? 'Show more of the output' : 'Show ' + run.more + ' earlier line' + (run.more === 1 ? '' : 's')) : null,
       text ? h('pre', { tabIndex: 0 }, text) : null) : null
     return h(React.Fragment, null,
-      other ? h('div', { className: 'dshc-run' }, box(run.command), result) : null,
-      t.command && (t.state === 'open' || !other) ? h('div', { className: 'dshc-run' },
+      other ? h('div', { className: 'dshc-cmdbox' }, box(run.command), result) : null,
+      t.command && (t.state === 'open' || !other) ? h('div', { className: 'dshc-cmdbox' },
         box(t.command, play ? h('button', { type: 'button', className: 'dshc-btn dshc-play', disabled: busy, title: 'See what it does, then run it', 'aria-label': 'Run the command of ' + t.id,
           onClick: () => setShown({ command: t.command, cwd: offer.cwd, does: t.does, send: sendOf(t), last: run ? run.id : null, lost: Boolean(run) && run.state === 'lost' }) }, hostIcon('IconPlayOutlineRegular', 14) || 'Run') : null),
         offer.terminal ? h('p', { className: 'dshc-runn' }, hostIcon('IconTerminalOutlineRegular', 14), h('span', null, 'Needs a terminal: ' + offer.terminal + ' Copy it, run it there, then press Resolve.')) : offer.copy ? h('p', { className: 'dshc-runn' }, h('span', null, offer.copy)) : null,
@@ -1692,23 +1706,28 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyB
     const mine = threadWaits(t)
     const ref = React.useRef(null)
     const light = React.useRef(null)
-    React.useEffect(() => holdLight(light.current), [withAgent(t)])
+    React.useEffect(() => holdLight(light.current), [atWork(t)])
     // A link to this update opened the list: show it.
     React.useEffect(() => {
       if (!wanted || wanted.id !== t.id || Date.now() - wanted.at > 5000 || !ref.current) return
       wanted = undefined
-      ref.current.scrollIntoView({ block: 'center' })
+      // One taller than the view opens at its title.
+      const view = ref.current.closest('[data-dsh-cockpit-board]')
+      ref.current.scrollIntoView({ block: view && ref.current.offsetHeight > view.clientHeight - 120 ? 'start' : 'center' })
       ref.current.focus({ preventScroll: true })
     })
     const button = (action, label, title) => h('button', { type: 'button', className: 'dshc-btn', disabled: busy, title, onClick: () => run({ action }) }, label)
     // The last run stands in the box of its command.
     const messages = t.messages.filter((m) => !m.ran || !t.run || m.ran !== t.run.id)
     const cut = !older && messages.length > 4 ? messages.length - 3 : 0
-    return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': withAgent(t) ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
+    return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': atWork(t) ? '' : undefined, 'data-queued': withAgent(t) && t.queued ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
       h('header', { className: 'dshc-uphd' },
         h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
         !open ? button('reopen', 'Reopen')
           : isRunning(t) && !t.pending ? null
+          : withAgent(t) && t.queued ? h('span', { className: 'dshc-queued' },
+            h('span', { className: 'dshc-queued-w', role: 'status', title: t.queued === 'working' ? 'The agent is working. It takes this as its next turn.' : undefined }, hostIcon('IconQueueOutlineRegular', 14) || hostIcon('IconQueueOutlineMedium', 14), 'Queued'),
+            h('button', { type: 'button', className: 'dshc-uplink', disabled: busy, title: t.queued === 'working' ? 'Put it into what the agent is doing now' : 'Start the agent on it', onClick: () => run({ action: 'sendNow' }) }, 'Send now'))
           : !mine ? h('span', { className: 'dshc-with', role: 'status' }, h('span', { className: 'dshc-mk', 'data-mark': 'now', 'aria-hidden': true }), 'With the agent')
           : h('span', { className: 'dshc-upacts' }, t.unreachable ? button('close', 'Close anyway', 'Close it for good: no agent will check it') : null,
             t.fyi ? button('resolve', 'Got it') : button('resolve', 'Resolve', 'Tell the agent this is settled: it checks, then closes it')),
@@ -1721,10 +1740,12 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyB
       h('div', { className: 'dshc-upms' },
         cut ? h('button', { type: 'button', className: 'dshc-uplink dshc-upold', onClick: () => setOlder(true) }, 'Show ' + cut + ' earlier') : null,
         messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, 'data-claim': m.claim ? '' : undefined, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
-          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim && !m.ran ? 'You marked this as resolved' : m.text)))),
+          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim && !m.ran ? 'You marked this as resolved' : m.text), m.unsent ? h('small', { className: 'dshc-unsent' }, 'Not sent') : null))),
       (open && t.command) || t.run ? h(RunBox, { t, act, busy }) : null,
+      withAgent(t) && t.queued === 'stopped' ? h('p', { className: 'dshc-upnote dshc-upquiet' }, 'The agent is not working now. It takes this after your next message in its conversation, or when you press Send now.') : null,
       mine && t.unreachable ? h('p', { className: 'dshc-upnote', role: 'alert' }, t.unreachable)
-        : mine && t.returned ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent stopped without answering this. You can send it again.') : null,
+        : mine && t.returned ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent stopped without answering this. You can send it again.')
+        : mine && t.unsent ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent did not get this: it was taken out of the queue. That also happens when DSH restarts.') : null,
       mine && t.replies ? h('div', { className: 'dshc-upq' }, t.replies.map((r) => h('button', { key: r, type: 'button', className: 'dshc-btn', disabled: busy, 'data-suggested': r === t.suggested ? '' : undefined, onClick: () => run({ action: 'reply', text: r }) },
         r, r === t.suggested ? h('small', null, 'suggested') : null))) : null,
       h('div', { className: 'dshc-upf' },
@@ -1732,8 +1753,8 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyB
           onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
         h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
       error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null,
-      withAgent(t) ? h('span', { className: 'dshc-glass', 'aria-hidden': true, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i')) : null,
-      withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true, ref: light, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i'), h('i')) : null)
+      atWork(t) ? h('span', { className: 'dshc-glass', 'aria-hidden': true, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i')) : null,
+      atWork(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true, ref: light, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i'), h('i')) : null)
   }
 
   /** The threads of one session, the open ones first. */
@@ -1798,24 +1819,24 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyB
   return { useUpdates, want, spinner, Toggle, Thread, UpdateCount, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine }
 }
 
-return { holdLight, UPDATES_CSS, parseReply, messageCard, REPLY_NODE, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, threadWaits, isRunning, isAsk, openThreads, readView, boardAsks, agentWait, withAsks, orderThreads, boardConversations, sendOf, sentWords, gotWords, runTitle, runDetail, makeUpdates }
+return { holdLight, UPDATES_CSS, parseReply, messageCard, REPLY_NODE, replyDefinition, SIGNAL_NODE, signalDefinition, queueLine, queueRule, withAgent, atWork, threadWaits, isRunning, isAsk, openThreads, readView, boardAsks, agentWait, withAsks, orderThreads, boardConversations, sendOf, sentWords, gotWords, runTitle, runDetail, makeUpdates }
 })(),
 "./hq.js": (() => {
 // HQ, the left sidebar's page: the updates and the open ideas of every board,
 // by project. An import-free module (client/build.mjs inlines it); the host's
 // half is lib/hq.js, and the cards and counts come from makeUpdates.
 const HQ_CSS = [
-  '.dshc-hq{container:dshc-hq/inline-size;padding:24px 16px}.dshc-hqin{max-width:1028px;margin:0 auto}.dshc-hqin h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
-  '.dshc-hqbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 12px 20px}',
+  '.dshc-hq{container:dshc-hq/inline-size;padding:24px 16px}.dshc-hqin{max-width:1028px;margin:0 auto}.dshc-hqin h1{margin:0 12px 4px;font-size:20px;line-height:28px;font-weight:600}',
+  '.dshc-hqbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px;padding:8px 12px}',
   '.dshc-hqbar .dshc-vsw button{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;font-size:13px}.dshc-hqbar .dshc-n,.dshc-pjh .dshc-n,.dshc-bline>.dshc-n{margin:0}',
   '.dshc-pi{display:inline-flex;flex:none;width:14px;height:14px}.dshc-pi svg{width:14px;height:14px}',
   '.dshc-hqgrid{display:grid;grid-template-columns:224px minmax(0,1fr);gap:0 24px;padding:0 12px 24px 4px}.dshc-hqmain{display:flex;flex-direction:column;gap:28px;min-width:0}',
   // The projects: a name and two fixed columns of numbers, under the icons that say what they count.
-  '.dshc-pl{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}',
+  '.dshc-pl{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:60px;max-height:calc(100vh - 72px);overflow-y:auto}',
   '.dshc-pl button{display:flex;flex:none;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;color:var(--dshc-p);text-align:left;cursor:pointer}',
   '.dshc-pl button:hover{background:var(--dshc-l1)}.dshc-pl button[aria-current]{background:var(--dshc-l2);font-weight:500}.dshc-pl .dshc-trunc,.dshc-pmi .dshc-trunc{flex:1}',
   '.dshc-plh{display:flex;justify-content:flex-end;padding:0 8px 2px}',
-  '.dshc-pp{display:inline-flex;flex:none;gap:8px}.dshc-pc{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;width:24px;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dshc-s)}.dshc-pc[data-ask]{color:var(--dshc-warn);font-weight:500}',
+  '.dshc-pair{display:inline-flex;flex:none;gap:8px}.dshc-pc{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;width:24px;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dshc-s)}.dshc-pc[data-ask]{color:var(--dshc-warn);font-weight:500}',
   '.dshc-plm{display:none;margin-bottom:16px}.dshc-plb{display:flex;align-items:center;gap:10px;max-width:100%;height:36px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;font-weight:500;color:var(--dshc-p);cursor:pointer}.dshc-plb>svg{flex:none}.dshc-plb .dshc-pc{width:auto}',
   '.dshc-pmi{display:flex;align-items:center;gap:12px;width:min(244px,70vw)}',
   '.dshc-pj{display:flex;flex-direction:column;gap:20px}.dshc-pjh{display:flex;align-items:center;gap:8px;margin:0;padding-bottom:8px;border-bottom:1px solid var(--dshc-border);font-size:15px;line-height:22px;font-weight:600}.dshc-pjh svg{flex:none}.dshc-pjh .dshc-n{font-size:13px}',
@@ -1835,6 +1856,7 @@ const HQ_CSS = [
   '.dshc-rf-note{margin-top:6px;font-size:var(--dsh-content-font-size-secondary,13px);line-height:20px;color:var(--dsw-alias-label-secondary)}',
   '.dshc-rf-more{display:flex;align-items:center;gap:4px;margin:8px 0 0 -3px;padding:0;border:0;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer}',
   '.dshc-rf-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:12px;line-height:18px}.dshc-rf-dl dt{color:var(--dsw-alias-label-secondary)}.dshc-rf-dl dd{margin:0}',
+  '@media (max-height:480px){.dshc-pl{top:12px;max-height:calc(100vh - 24px)}}',
   '@container dshc-hq (max-width:720px){.dshc-hqgrid{display:block;padding:0 12px 24px}.dshc-pl{display:none}.dshc-plm{display:block}}',
 ].join('\n')
 
@@ -1904,9 +1926,9 @@ function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, rules }) 
   /** A project's two numbers, in fixed columns; nothing stands for zero. */
   function Pair({ c, icons }) {
     const one = (n, words, ask, i) => h('span', { className: 'dshc-pc', 'data-ask': ask ? '' : undefined, ...(n ? { role: 'img', title: words, 'aria-label': ' ' + words } : {}) }, n ? [icons ? h('span', { key: 'i', className: 'dshc-pi' }, i) : null, short(n)] : null)
-    return h('span', { className: 'dshc-pp' }, one(c.up, upWords(c), c.asks, mail()), one(c.ideas, inWords(c), false, tray()))
+    return h('span', { className: 'dshc-pair' }, one(c.up, upWords(c), c.asks, mail()), one(c.ideas, inWords(c), false, tray()))
   }
-  const Heads = () => h('span', { className: 'dshc-pp' }, h('span', { className: 'dshc-pc', title: 'Updates' }, mail()), h('span', { className: 'dshc-pc', title: 'Ideas in the inbox' }, tray()))
+  const Heads = () => h('span', { className: 'dshc-pair' }, h('span', { className: 'dshc-pc', title: 'Updates' }, mail()), h('span', { className: 'dshc-pc', title: 'Ideas in the inbox' }, tray()))
 
   /** A board's conversations, latest first: as many as fit on its line, the rest in a menu. */
   function Links({ ids, titles, openSession }) {
@@ -2037,7 +2059,7 @@ function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, rules }) 
     }).filter(Boolean)
     return h('div', { className: 'dshc-hq', 'data-updates-page': '' }, h('div', { className: 'dshc-hqin' },
       h('h1', null, 'HQ'),
-      h('div', { className: 'dshc-hqbar' },
+      h('div', { className: 'dshc-hqbar dshc-sticky' },
         h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'HQ' }, tabButton('updates', mail(), 'Updates', all.up, upWords(all), all.asks), tabButton('inbox', tray(), 'Inbox', all.ideas, inWords(all))),
         h(Toggle, { label: 'All sessions unattended', checked: Boolean(data.unattendedAll), title: data.unattendedAll ? 'On: the agents\' news and questions come here' : 'For when you are not following the chats: every agent puts news and questions here',
           onChange: (on) => (on && host('Modal') && host('Button') ? setAsking(true) : turn(on)) })),
@@ -2102,7 +2124,7 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, queueRule, signalDefinition, withAgent, withAsks } = require('./updates.js')
 const { HQ_CSS, makeHq, parseRefine } = require('./hq.js')
 const REFINE_NODE = 'cockpit-refine-idea'
 const refineDefinition = messageCard(REFINE_NODE, parseRefine)
@@ -2159,6 +2181,10 @@ const CSS = [
   TOKENS,
   '[data-dsh-cockpit-board]{box-sizing:border-box;height:100%;overflow:auto;color:var(--dshc-p);font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}',
   '[data-dsh-cockpit-board] *{box-sizing:border-box}',
+  // The top stays while the rest scrolls: over the cards and their light, and, as the board is a layer of its own, under DSH's
+  // menus. What is scrolled to or focused stops below it. In a very low window it scrolls along, as it would take most of it.
+  '[data-dsh-cockpit-board]{isolation:isolate;scroll-padding-top:100px}.dshc-sticky{position:sticky;top:0;z-index:3;background:var(--dshc-l0);border-bottom:1px solid var(--dshc-border)}.dshc-sticky *{scroll-margin-top:-100px}',
+  '@media (max-height:480px){[data-dsh-cockpit-board]{scroll-padding-top:0}.dshc-sticky{position:static}}',
   '.dshc-mono{font-family:' + MONO + ';font-variant-ligatures:none}',
   '.dshc-trunc{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.dshc-wrap{display:block;min-width:0;overflow-wrap:anywhere}',
@@ -2189,6 +2215,7 @@ const CSS = [
   '.dshc-cmd code{font-family:' + MONO + ';font-size:12px;line-height:18px;padding:3px 0;color:var(--dshc-p);white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}',
   // The host's small outline button (ui-primitives Button, variant outline, size sm), 24 px tall in a box.
   '.dshc-btn{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:var(--dsw-radius-sm,6px);border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));background:transparent;color:var(--dshc-p);font:inherit;font-size:12px;font-weight:500;line-height:1;cursor:pointer;white-space:nowrap;flex:none}',
+  '.dshc-btn:disabled{opacity:.5;cursor:default}',
   '.dshc-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
   '.dshc-btn[data-copy-state=failed]{color:var(--dshc-err)}',
   '.dshc-prob{display:grid;grid-template-columns:16px minmax(0,1fr) 20px;column-gap:8px;align-items:start;width:100%;min-height:28px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dshc-p);text-align:left;cursor:pointer}',
@@ -2401,7 +2428,7 @@ const CSS = [
   '.dshc-ibnote[data-kind=busy]{color:var(--dshc-err)}',
   '.dshc-strip .dshc-inb{flex:none;padding:0;border:0;background:none;font:inherit;color:var(--dshc-s);cursor:pointer}.dshc-strip .dshc-inb:hover{color:var(--dshc-p);text-decoration:underline}',
   // The line on top of Tasks and Updates: the info accent, as nothing in the Inbox waits for the user.
-  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:8px 12px 0;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
+  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:0 12px 8px;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
   '.dshc-inl span:nth-child(2){flex:1 1 auto;min-width:0}.dshc-inl svg{flex:none}',
   '.dshc-inl:hover{background:color-mix(in srgb,var(--dshc-info) 18%,transparent)}.dshc-inl:focus-visible{outline:2px solid var(--dshc-info);outline-offset:1px}',
   '.dshc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px;gap:6px}',
@@ -2767,7 +2794,7 @@ function Meta({ c, bar, parent, ask, openUpdate }) {
   // The ask's tag below says who has it: not twice.
   if (c.line && !(ask && c.line === 'Waiting on ' + agentWait(ask))) lines.push(h('span', { key: 'line', className: 'dshc-wrap', 'data-line': '' }, c.line))
   // The step's open ask, in the Updates list: with the user, or with the agent after an answer.
-  if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (withAgent(ask) ? ' dshc-tag-info' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, withAgent(ask) ? [spinner(10), ask.id + ' is with the agent'] : 'asks you: ' + ask.id))
+  if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (ask.queued ? '' : withAgent(ask) ? ' dshc-tag-info' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, ask.queued ? ask.id + ' is queued' : withAgent(ask) ? [spinner(10), ask.id + ' is with the agent'] : 'asks you: ' + ask.id))
   c.wrote.forEach((w, i) => lines.push(h('span', { key: 'w' + i, className: 'dshc-wrap', 'data-wrote': '' }, w)))
   c.decisions.forEach((d, i) => lines.push(h('span', { key: 'd' + i, className: 'dshc-wrap dshc-decided', 'data-decision': '' }, d)))
   if (c.blockedBy.length) {
@@ -3482,8 +3509,9 @@ function BoardBody(props) {
   // Another session's ask on the same board is in HQ, not in this session's list.
   const openUpdate = (t) => { want(t.id); if (t.sessionId === sessionId) setTab('updates'); else if (openUpdates) openUpdates() }
   return h('div', { 'data-dsh-cockpit-board': '' },
-    h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
-    tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null,
+    h('div', { className: 'dshc-sticky', 'data-board-top': '' },
+      h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
+      tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null),
     tab === 'inbox' ? h(InboxBody, props)
       : tab === 'updates'
       ? h(UpdatesView, { ...updates, sessionId, now, openPage: openUpdates })
@@ -3733,6 +3761,11 @@ function apply(ctx) {
           inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }), openInbox: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'inbox' } }) }),
         }, View))
         chatCtx.uiConversation.events.register(definition)
+      }
+      // In DSH's list of queued messages, one line in place of the text the agent gets.
+      if (chatCtx.uiConversation.userText) {
+        chatCtx.effect(() => chatCtx.uiConversation.userText.register(queueRule), 'dsh-cockpit: queued messages')
+        chatCtx.slots.inject('conversation.user.text.node', () => chatCtx.slots.register({ name: 'conversation.user.text.node', key: queueRule.id }, ({ node }) => h('span', null, node.data.text)))
       }
     })
     ctx.inject(['contextMenus'], (menuCtx) => {
