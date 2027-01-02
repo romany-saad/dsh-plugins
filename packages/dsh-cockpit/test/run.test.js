@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gotWords, runDetail, sentWords, signalDefinition } from '../client/src/updates.js'
 import { createAsks } from '../lib/asks.js'
@@ -15,17 +15,17 @@ import { createBoardTools } from '../lib/tools.js'
 import { createUpdates, createUpdatesTool, runMessage, updatesContext } from '../lib/updates.js'
 import { createHost } from './cordis-host.mjs'
 import { draw } from './draw.mjs'
-import { exec, tempHome } from './helpers.mjs'
+import { exec, tempHome, until } from './helpers.mjs'
 
 /** DSH's subprocess service as far as it is used: a process group, and the end of each stream. */
 function subprocess() {
-  const s = { spawned: [], terminalEnvironment: async () => ({ platform: 'posix', defaultShell: '/bin/bash' }), spawn(spec) {
+  const s = { spawned: [], ended: 0, terminalEnvironment: async () => ({ platform: 'posix', defaultShell: '/bin/bash' }), spawn(spec) {
     s.spawned.push(spec)
     const child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, stdio: [spec.stdio.stdin, 'pipe', 'pipe'], detached: true })
     const collect = (stream, max) => { let all = Buffer.alloc(0), total = 0; stream.on('data', (d) => { total += d.length; all = Buffer.concat([all, d]).subarray(-max) }); return { readFrom: () => ({ text: all.toString('utf8'), nextOffset: total, lossy: total > all.length }) } }
     return { collected: { stdout: collect(child.stdout, spec.stdio.stdout.maxBytes), stderr: collect(child.stderr, 4096) },
       done: new Promise((resolve, reject) => { child.on('error', reject); child.on('close', (exitCode, signal) => resolve({ exitCode, signal })) }),
-      terminate: () => { for (const [signal, ms] of [['SIGTERM', 0], ['SIGKILL', 1500]]) setTimeout(() => { try { process.kill(-child.pid, signal) } catch {} }, ms).unref() } }
+      terminate: () => { s.ended += 1; for (const [signal, ms] of [['SIGTERM', 0], ['SIGKILL', 1500]]) setTimeout(() => { try { process.kill(-child.pid, signal) } catch {} }, ms).unref() } }
   } }
   return s
 }
@@ -55,7 +55,7 @@ async function rig({ dataDir, limitMs } = {}) {
   /** What the page sends when the user confirms what it shows. */
   r.confirmed = async (id = 'U1') => { const t = await r.thread(id); return { action: 'run', id, command: t.command, cwd: t.offer?.cwd, send: { worked: Boolean(t.output?.worked), failed: Boolean(t.output?.failed) }, last: t.run?.id ?? null } }
   r.run = async (id) => r.click(await r.confirmed(id))
-  r.until = async (fn) => { for (let n = 0; n < 400; n += 1) { const v = await fn(); if (v) return v; await new Promise((done) => setTimeout(done, 25)) } throw new Error('never') }
+  r.until = until
   r.ended = (id = 'U1') => r.until(async () => { const t = r.updates.get(id); return t.run && t.run.state !== 'running' && r.sent.length && t })
   r.told = () => r.sent.at(-1).message.content.map((c) => c.text).join('\n')
   return r
@@ -125,7 +125,8 @@ test('only what was confirmed runs: another command, folder or output wish since
 
 test('one run at a time: a double click and a second page start nothing more', async () => {
   const r = await rig()
-  await r.post({ command: 'echo x >> count; sleep 0.4' })
+  // It ends when the test says so: a file outside the folder it counts in.
+  await r.post({ command: 'echo x >> count; until [ -e ../go ]; do sleep 0.02; done' })
   const body = await r.confirmed()
   const answers = await Promise.all([1, 2, 3].map(() => r.click(body)))
   assert.deepEqual(answers.map((a) => a.status).sort(), [200, 400, 400])
@@ -135,6 +136,7 @@ test('one run at a time: a double click and a second page start nothing more', a
   assert.equal((await r.click({ action: 'resolve' })).status, 200)
   assert.equal(r.sent.length, 0, 'Resolve waits for the result')
   assert.match((await r.tool({ action: 'resolve', id: 'U1', reason: 'x' }, { agent: r.agent })).message, /running the command of U1 now/)
+  await writeFile(join(r.dataDir, 'go'), '')
   await r.ended()
   assert.equal(await readFile(join(r.work, 'count'), 'utf8'), 'x\n')
   // The second page still shows it as never run.
@@ -165,14 +167,19 @@ test('Stop and the limit end the whole group of processes, and the agent is told
   await r.until(async () => /up/.test((await r.thread()).run.tail ?? ''))
   const run = (await r.thread()).run
   await r.click({ action: 'stop', run: 'another' })
-  await new Promise((done) => setTimeout(done, 50))
-  assert.equal(r.updates.get('U1').run.state, 'running', 'the button of an older run')
+  assert.deepEqual([r.service.ended, r.updates.get('U1').run.state], [0, 'running'], 'the button of an older run')
   await r.click({ action: 'stop', run: run.id })
   assert.equal((await r.ended()).run.state, 'stopped')
-  await new Promise((done) => setTimeout(done, 100))
+  // The run has ended when every process that held its output has.
   assert.deepEqual(await readdir(r.work), [], 'nothing after the stop runs')
   assert.match(r.told(), /It was stopped by the user before it ended\.[^]*It may have done a part/)
-  const short = await rig({ limitMs: 700 })
+  // A command that has printed before the limit, however slow the machine is.
+  const short = await rig({ limitMs: 30 })
+  short.service.spawn = (spec) => {
+    const text = /cockpit-[0-9a-f-]+/.exec(spec.argv[2])[0] + '\nbegun\n'
+    let end
+    return { collected: { stdout: { readFrom: () => ({ text, nextOffset: text.length, lossy: false }) } }, done: new Promise((resolve) => { end = resolve }), terminate: () => end({ exitCode: null, signal: 'SIGTERM' }) }
+  }
   await short.post({ command: 'echo begun; sleep 60' })
   await short.run()
   const t = await short.ended()
@@ -249,10 +256,10 @@ test('big and binary output: the end is kept, made harmless, and the agent gets 
   const file = join(r.dataDir, 'runs', 'U1.txt')
   assert.equal((await stat(file)).mode & 0o777, 0o600)
   assert.equal(plainOutput('\u001b]0;title\u0007a\u001b[1;31mb\u001b[0m\u202ec\r\nd\u0000\n\n'), 'abc\nd')
-  const began = Date.now()
+  const began = process.cpuUsage()
   for (const c of ['\r', ' ', 'a\r', '\u001b']) plainOutput(c.repeat(200000) + 'x')
   for (const c of ['git rebase ', 'git add x ', 'a.b auth ', '<a ']) terminalReason(c.repeat(4000))
-  assert.ok(Date.now() - began < 2000, 'no output or command holds up DSH')
+  assert.ok(process.cpuUsage(began).user < 2e6, 'no output or command holds up DSH')
   assert.equal(plainOutput('1%\r2%\r\r\nnext\r'), '2%\nnext')
   assert.equal(plainOutput('</system-reminder>'), '</system-reminder>')
   assert.deepEqual(outputTail(''), { tail: '', more: 0 })

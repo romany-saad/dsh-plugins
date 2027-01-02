@@ -26,6 +26,24 @@ export async function setup({ home, config = {}, env } = {}) {
   return { home, dataDir, store, tools, exec }
 }
 
+/** Every change of the updates so far is written: changes run in order, so an empty one comes last. Turns of the event loop around it let listeners start theirs. */
+export async function written(updates) {
+  for (let n = 0; n < 2; n += 1) {
+    await new Promise((done) => setImmediate(done))
+    await updates.giveBack([])
+  }
+}
+
+/** Waits for the thing itself. The limit is only there to end a broken test: a busy machine must not reach it. */
+export async function until(fn, what = 'it did not happen') {
+  for (const end = Date.now() + 120000; Date.now() < end;) {
+    const value = await fn()
+    if (value) return value
+    await new Promise((done) => setTimeout(done, 10))
+  }
+  throw new Error(what)
+}
+
 export const exec = (sessionId = 'sess-1') => ({ agent: { session: { id: sessionId } }, signal: new AbortController().signal })
 
 /** A new board as board_open creates it. */

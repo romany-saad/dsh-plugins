@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0-rc.5
+
+Your scheduled tasks can now tell you things and ask you, through the Updates list of [dsh-cockpit](https://github.com/romany-saad/dsh-plugins/tree/main/packages/dsh-cockpit). This needs dsh-cockpit 0.6.0-rc.12 or later in the same profile. Without it, nothing changes.
+
+- **A run reports in Updates.** The agent of a scheduled run is now told to post a question when you must decide or do something, news when there is a result worth knowing, and nothing when there is nothing new. Your answer goes back to the run that asked. What the task's own prompt says about reporting still comes first, such as a Slack message or a file.
+- **Only your tasks are told this,** not your other conversations, reminders or subagents. A task's own conversation gets these instructions on every turn, also when you type there; they tell the agent to answer you there.
+- **Fixed: old run conversations are archived.** With `session: fresh`, only the newest 10 run conversations should stay in the list. In 0.2.0-rc.4 none was ever archived. This now works from the next runs on; conversations that are already past the newest 10 stay in the list until you archive them yourself.
+- **A run with an open question is not archived,** because an archived conversation can't take your answer. Nor is one that is still working. Each is archived after a later run, once it is settled.
+
+Good to know: with `session: fresh`, a run can't see the questions of earlier runs, so it may ask the same thing again. Use `session: persistent` for a task that should follow up.
+
+Restart DSH after the update. Your task files and schedules stay as they are. You can go back to 0.2.0-rc.4: it reads the same data, and the instructions are withdrawn with the next message in each conversation.
+
 ## 0.2.0-rc.4
 
 - **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it. It still needs DSH 0.2.2-rc.1 or later. `engines.dsh` is now `>=0.2.2-rc.1 <0.4.0-0`. You see no change: the screens are the same as before. Your task files and schedules are unchanged.

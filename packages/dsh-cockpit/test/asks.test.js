@@ -13,10 +13,9 @@ import { createBoardTools } from '../lib/tools.js'
 import { createUpdates, createUpdatesTool, updatesContext } from '../lib/updates.js'
 import { createHost, load } from './cordis-host.mjs'
 import { draw } from './draw.mjs'
-import { exec, tempHome } from './helpers.mjs'
+import { exec, tempHome, written } from './helpers.mjs'
 
 const ask = { action: 'post', title: 'Keep old links?', text: 'Saved links will break.', replies: ['Redirect', 'No, leave it'], suggested: 'Redirect', step: '1' }
-const settle = () => new Promise((done) => setTimeout(done, 20))
 
 /** Everything from the click to the board, with a stand-in for DSH's session: send() records, the test plays the agent. */
 async function rig(dataDir) {
@@ -35,8 +34,8 @@ async function rig(dataDir) {
   r.agent = { status: 'running', session: { id: 'a' } }
   let took = 0
   r.takes = (turn) => { for (; took < sent.length; took += 1) ctx.emit('agent/inbox/claimed', { agent: r.agent, message: sent[took].message ?? { source: { kind: 'user', rpcId: sent[took].messageId } }, turn }) }
-  r.ends = async (turn) => { ctx.emit('session/event', { id: 'a' }, { type: 'turn/end', data: { turn } }); await settle() }
-  r.idles = async () => { r.agent.status = 'idle'; ctx.emit('agent/status', { agent: r.agent, status: 'idle' }); await settle() }
+  r.ends = async (turn) => { ctx.emit('session/event', { id: 'a' }, { type: 'turn/end', data: { turn } }); await written(updates) }
+  r.idles = async () => { r.agent.status = 'idle'; ctx.emit('agent/status', { agent: r.agent, status: 'idle' }); await written(updates) }
   r.step = async (item = '1') => (await store.read('shop')).tasks.find((t) => t.item === item)
   await tools.board_open({ key: 'shop' }, exec('a'))
   if (!(await store.read('shop')).tasks.length) await tools.board_add({ what: 'Move the links', status: 'now' }, exec('a'))

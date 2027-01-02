@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, utimes, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createAsks } from '../lib/asks.js'
 import { claimMessage, createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
 import { boardConversations, parseReply, replyDefinition, signalDefinition } from '../client/src/updates.js'
@@ -130,9 +131,10 @@ test('a board lists the sessions that have it open or wrote on it, last updated 
   const { updates, store, tool } = await make()
   assert.equal((await store.readBindings()).size, 0, 'no folder yet')
   await store.writeBinding('a', 'shop')
+  // readBindings goes by the folder's time: an old one, so that the next write surely changes it.
+  await utimes(join(store.dataDir, 'sessions'), 1e9, 1e9)
   assert.deepEqual([...await store.readBindings()], [['a', 'shop']])
   await tool(question, exec('a'))
-  await new Promise((done) => setTimeout(done, 20))
   await store.writeBinding('a', 'other')
   await store.writeBinding('c', 'shop')
   const get = createUpdatesHandler({ updates, bindings: () => store.readBindings() })
