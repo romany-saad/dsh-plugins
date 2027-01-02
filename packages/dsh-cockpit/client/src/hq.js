@@ -166,7 +166,7 @@ export function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, ru
       h('div', { className: 'dshc-ideaf' }, h('span', null, [i.id, dropped ? 'dropped' : ideaAge(i.addedAt, now)].filter(Boolean).join(' · ')),
         h('span', { className: 'dshc-ideaa' }, dropped ? button('Undo', false, () => run('undo', () => act({ action: 'undrop', board, item: i.id })))
           : [h(React.Fragment, { key: 'd' }, button('Drop', true, () => run('drop', () => act({ action: 'drop', board, item: i.id })), 'It will not be done. It stays on the board as dropped.')),
-            canRefine ? h(React.Fragment, { key: 'r' }, button(busy === 'refine' ? 'Starting…' : 'Refine in new session', false, () => run('refine', () => refine(board, i.id)), 'Open a new session in this project that turns the idea into steps with you')) : null])),
+            canRefine ? h(React.Fragment, { key: 'r' }, button(i.refining ? 'Open refining session' : busy === 'refine' ? 'Starting…' : 'Refine in new session', false, () => run('refine', () => refine(board, i.id)), i.refining ? 'A session is already turning this idea into steps with you' : 'Open a new session in this project that turns the idea into steps with you')) : null])),
       error ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null)
   }
 

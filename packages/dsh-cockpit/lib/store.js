@@ -121,7 +121,7 @@ export function changesRecord(current, next) {
  */
 export function createStore({ dataDir, now = () => new Date().toISOString() }) {
   const tails = new Map()
-  let bound = { at: undefined, map: new Map(), refines: new Set() }
+  let bound = { at: undefined, map: new Map(), refines: new Map() }
   const serial = (key, fn) => {
     const run = (tails.get(key) ?? Promise.resolve()).then(fn, fn)
     tails.set(key, run.then(() => {}, () => {}))
@@ -169,19 +169,19 @@ export function createStore({ dataDir, now = () => new Date().toISOString() }) {
       if (at === undefined) return new Map()
       if (at !== bound.at) {
         const map = new Map()
-        const refines = new Set()
+        const refines = new Map()
         for (const name of await readdir(dir)) {
           if (name.startsWith('.') || !name.endsWith('.json')) continue
           const sessionId = decodeURIComponent(name.slice(0, -5))
           const b = await binding(sessionId)
           if (b) map.set(sessionId, b.key)
-          if (b?.refine) refines.add(sessionId)
+          if (b?.refine) refines.set(sessionId, b.refine)
         }
         bound = { at, map, refines }
       }
       return bound.map
     },
-    /** The sessions HQ started to refine an idea (writeBinding with refine). */
+    /** The sessions HQ started to refine an idea (writeBinding with refine), and the idea of each. */
     async readRefines() {
       await this.readBindings()
       return bound.refines

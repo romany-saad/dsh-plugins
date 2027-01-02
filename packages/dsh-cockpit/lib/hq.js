@@ -72,10 +72,11 @@ const leaves = (tasks) => { const parents = new Set(tasks.map((t) => t.parent));
  * @param {ReturnType<typeof import('./store.js').createStore>} options.store
  * @param {ReturnType<typeof import('./updates.js').createUpdates>} options.updates
  * @param {(id: string) => Promise<{ cwd?: string, parent?: string } | undefined>} options.session a stored session's folder, undefined when it is gone
+ * @param {(id: string) => Promise<boolean>} options.alive whether the user can still open this session: not deleted, not archived
  * @param {() => { event: string, agentId: string }[]} [options.pending] what waits for the user in DSH itself
  * @param {object} [options.sessions] starts a session: { canStart(), create(path), rename(id, title), prompt(id, text), reference(id): title, or undefined when it cannot be read }
  */
-export function createHq({ store, updates, session, pending = () => [], sessions, warn = () => {}, clock = Date.now }) {
+export function createHq({ store, updates, session, alive, pending = () => [], sessions, warn = () => {}, clock = Date.now }) {
   const files = new Map() // file name -> what HQ shows of that board, until the file changes
   const homes = new Map() // session id -> its project and, for a subagent, its parent
   const names = new Map() // folder -> its project
@@ -154,6 +155,12 @@ export function createHq({ store, updates, session, pending = () => [], sessions
     return [...out.values()]
   }
 
+  /** The session HQ started for this idea, while it can still be opened. */
+  async function refining(key, item) {
+    const bindings = await store.readBindings()
+    for (const [id, idea] of [...await store.readRefines()].reverse()) if (idea === item && bindings.get(id) === key && await alive(id)) return id
+  }
+
   const running = new Map()
 
   async function start({ board: key, item: id, conversations = [] }) {
@@ -162,6 +169,8 @@ export function createHq({ store, updates, session, pending = () => [], sessions
     const item = inboxOf(board).find((i) => i.id === id)
     if (!item) throw new BoardError('item_unknown', 'This idea is no longer on the board.')
     if (item.state !== 'open') throw new BoardError('invalid_input', 'This idea is already ' + item.state + '.')
+    const open = await refining(key, id)
+    if (open) return { sessionId: open }
     const project = board.project ?? (await view([])).boards.find((b) => b.key === key)?.project
     if (!project) throw new BoardError('invalid_input', 'The project of this board is not known, as none of its conversations is left. Refine the idea from the Board tab of any session.')
     if (!(await stat(project).catch(() => undefined))?.isDirectory()) throw new BoardError('invalid_input', 'The folder ' + project + ' no longer exists, so no session can start there.')
@@ -214,6 +223,7 @@ export function createHq({ store, updates, session, pending = () => [], sessions
       const time = [b.at, at.get('b' + b.key) ?? ''].sort()[1]
       moved(b.project, time)
       const items = b.items.filter((i) => i.dropped === undefined || now - Date.parse(i.dropped) < UNDO_MS).sort((x, y) => String(y.addedAt ?? '').localeCompare(String(x.addedAt ?? '')))
+      for (const i of items) i.refining = i.dropped === undefined && Boolean(await refining(b.key, i.id).catch(() => undefined))
       if (items.length || shown.has(b.key)) out.push({ key: b.key, project: b.project, at: time, done: b.done, total: b.total, items, sessions: [...new Set(ids.get(b.key))] })
     }
     for (const w of written) if (at.has('s' + w.sessionId)) moved((await home(w.sessionId))?.project, at.get('s' + w.sessionId))
@@ -244,7 +254,7 @@ export function createHq({ store, updates, session, pending = () => [], sessions
       })
     },
 
-    /** Refine an idea in a new session. A second click while the first works gets the same session. */
+    /** Refine an idea in a new session, or return the one that already does. A second click while the first works gets the same session. */
     refine(a) {
       const which = JSON.stringify([a.board, a.item])
       if (!running.has(which)) running.set(which, start(a).finally(() => running.delete(which)))

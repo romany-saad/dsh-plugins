@@ -22,7 +22,7 @@ async function rig({ dataDir, folders = {} } = {}) {
   let time = Date.UTC(2026, 0, 1)
   const updates = createUpdates({ dataDir, now: () => new Date(time).toISOString() })
   const asks = createAsks({ updates, store })
-  const r = { dataDir, root, store, updates, folders, pending: [], made: [], sent: [], names: [], unreadable: new Set(), titles: {}, clock: Date.now(), at: (t) => { time = t } }
+  const r = { dataDir, root, store, updates, folders, pending: [], made: [], sent: [], names: [], unreadable: new Set(), archived: new Set(), titles: {}, clock: Date.now(), at: (t) => { time = t } }
   r.tools = createBoardTools({ store, asked: asks.asked, named: asks.named, decided: updates.decided })
   r.tool = createUpdatesTool(updates, asks)
   r.sessions = {
@@ -33,7 +33,7 @@ async function rig({ dataDir, folders = {} } = {}) {
     reference: async (id) => (id in folders && !r.unreadable.has(id) ? r.titles[id] ?? 'Session ' + id : undefined),
   }
   const session = async (id) => { if (r.broken) throw new Error('not ready'); const f = folders[id]; return f && (typeof f === 'string' ? { cwd: f } : f) }
-  r.open = () => { r.hq = createHq({ store, updates, session, pending: () => r.pending, sessions: r.sessions, clock: () => r.clock }) }
+  r.open = () => { r.hq = createHq({ store, updates, session, alive: async (id) => id in folders && !r.archived.has(id), pending: () => r.pending, sessions: r.sessions, clock: () => r.clock }) }
   r.open()
   const handler = (req) => createUpdatesHandler({ updates, asks, hq: r.hq, bindings: () => store.readBindings() })(req)
   r.view = async (q = '') => (await handler(new Request('http://x/api/dsh-cockpit/updates' + q))).json()
@@ -215,10 +215,35 @@ test('refine: an old idea takes the board\'s latest conversation, before one tha
   assert.match(await from('i2', ['new1', 'b', 'a']), /^@Session b/, 'not the session that refined the first idea')
   r.unreadable.add('b')
   assert.match(await from('i3', ['new1', 'b', 'a']), /^@Session a/)
-  delete r.folders.a
-  delete r.folders.new1
+  for (const s of ['a', 'new1', 'new2', 'new3']) delete r.folders[s]
   assert.match(await from('i3', ['new1', 'b', 'a']), /none is left to read/)
   assert.doesNotMatch(r.sent.at(-1)[1], /dsh-session/)
+})
+
+test('an idea that a session already refines leads to that session, until it is archived, deleted or taken to another board', async () => {
+  const r = await rig()
+  r.folders.a = await repo(join(r.root, 'shop'))
+  await r.board('a', 'x', 'One', 'Two')
+  const refine = async (item = 'i1') => (await r.click({ action: 'refine', board: 'x', item })).body.sessionId
+  const shown = async () => Object.fromEntries((await r.view()).hq.boards[0].items.map((i) => [i.id, i.refining]))
+  assert.deepEqual(await shown(), { i1: false, i2: false })
+  assert.equal(await refine(), 'new1')
+  assert.deepEqual(await shown(), { i1: true, i2: false })
+  assert.equal(await refine(), 'new1')
+  assert.equal(await refine('i2'), 'new2', 'another idea of the board gets its own')
+  await r.tools.board_open({ key: 'x' }, exec('new1'))
+  assert.equal(await refine(), 'new1', 'the agent opens the board it already has')
+  r.open()
+  assert.equal(await refine(), 'new1', 'after a restart')
+  r.archived.add('new1')
+  assert.deepEqual(await shown(), { i1: false, i2: true })
+  assert.equal(await refine(), 'new3')
+  delete r.folders.new3
+  assert.equal(await refine(), 'new4')
+  await r.tools.board_open({ key: 'y' }, exec('new4'))
+  assert.equal(await refine(), 'new5')
+  await r.tools.board_add({ what: 'One', refines: ['i1'] }, exec('a'))
+  assert.deepEqual(await shown(), { i2: true }, 'a step now')
 })
 
 test('refine that fails half way leaves no binding and says why; so does a folder that is gone', async () => {
@@ -235,6 +260,7 @@ test('refine that fails half way leaves no binding and says why; so does a folde
   r.sessions.prompt = prompt
   r.sessions.rename = async () => { throw new Error('x') }
   assert.equal((await r.click({ action: 'refine', board: 'x', item: 'i1' })).body.sessionId, 'new2', 'a missing name is no failure')
+  r.archived.add('new2')
   await rm(shop, { recursive: true })
   const gone = await r.click({ action: 'refine', board: 'x', item: 'i1' })
   assert.equal(gone.status, 400)
@@ -338,6 +364,9 @@ test('the Inbox tab: words, note, age, Drop with Undo, Refine, done boards, and 
   assert.match(buttons('i2')[0], /^Twoi2 · droppedUndo$/)
   assert.match(d.text, /x1All 2 steps done/)
   assert.deepEqual(d.out.filter((n) => 'data-conversation' in n.props).map((n) => n.props['data-conversation']), ['b', 'a'], 'latest first')
+  const busy = page()
+  busy.hq.boards[0].items[0].refining = true
+  assert.match(see(busy, inbox).text, /DropOpen refining session/)
   const no = page()
   no.hq.canRefine = false
   assert.doesNotMatch(see(no, inbox).text, /Refine/)

@@ -108,6 +108,7 @@ export function apply(ctx, rawConfig) {
       const header = agents?.get(id)?.session?.header ?? (await ctx.get('sessionPersistence').stat(id))?.header
       return header && { cwd: header.cwd, parent: ['subagent', 'side'].includes(header.origin) ? header.parentSession : undefined }
     },
+    alive: async (id) => !workspaces?.archivedSessionIds?.includes(id) && Boolean(agents?.get(id) ?? await ctx.get('sessionPersistence').stat(id)),
     pending: () => ctx.get('typertGateway')?.getPendingRemoteEvents?.() ?? [],
     sessions: dshSessions({ controller: () => sessionController, workspaces: () => workspaces, query: service('sessionQuery'), references: service('sessionReferenceResolver') }),
   })
