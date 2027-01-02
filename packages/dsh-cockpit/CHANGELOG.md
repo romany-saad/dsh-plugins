@@ -1,5 +1,11 @@
 # Changelog
 
+### Not released yet
+
+- **Run a command from its update.** A play button on the card shows the exact command, its folder, what it does in the agent's words and what the agent will get, and runs it when you confirm. The card shows the output as it comes, **Stop**, and the result; the agent gets the exit code in place of **Resolve**, and the output only in the cases the confirmation names. A command that needs you while it runs, such as a sign-in, has only **Copy**. Runs end after 30 minutes. Read [what to know before you use it](README.md#run-a-command): an agent's shell could press this button too.
+- For a command, the agent must now say in `board_updates` what it does (`does`) or why it needs a terminal (`interactive`). Commands in older updates have only **Copy**.
+- The Copy button of a command is now an icon.
+
 ## 0.6.0-rc.13
 
 HQ now shows the whole of your work: every board by project, with its updates and its open ideas.

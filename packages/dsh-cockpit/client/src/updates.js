@@ -463,7 +463,9 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       ref.current.focus({ preventScroll: true })
     })
     const button = (action, label, title) => h('button', { type: 'button', className: 'dshc-btn', disabled: busy, title, onClick: () => run({ action }) }, label)
-    const cut = !older && t.messages.length > 4 ? t.messages.length - 3 : 0
+    // The last run stands in the box of its command.
+    const messages = t.messages.filter((m) => !m.ran || !t.run || m.ran !== t.run.id)
+    const cut = !older && messages.length > 4 ? messages.length - 3 : 0
     return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': withAgent(t) ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
       h('header', { className: 'dshc-uphd' },
         h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
@@ -480,7 +482,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
           open ? null : h('span', null, 'Resolved by ' + (t.resolvedBy === 'user' ? 'you' : 'the agent') + (t.reason ? ': ' + t.reason : '')))),
       h('div', { className: 'dshc-upms' },
         cut ? h('button', { type: 'button', className: 'dshc-uplink dshc-upold', onClick: () => setOlder(true) }, 'Show ' + cut + ' earlier') : null,
-        t.messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, 'data-claim': m.claim ? '' : undefined, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
+        messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, 'data-claim': m.claim ? '' : undefined, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
           ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim && !m.ran ? 'You marked this as resolved' : m.text)))),
       (open && t.command) || t.run ? h(RunBox, { t, act, busy }) : null,
       mine && t.unreachable ? h('p', { className: 'dshc-upnote', role: 'alert' }, t.unreachable)

@@ -201,6 +201,11 @@ test('a restart during a run: the result is not known, and another run needs a c
   await other.post({ command: 'x' })
   await other.updates.runStart('U1', { id: 'z', command: 'x', cwd: other.work, send: {}, state: 'running', startedAt: new Date().toISOString(), host: process.ppid, limit: 60000 }, () => {})
   assert.deepEqual(await other.runs.recover(), [])
+  // Once that one is gone, looking at the card is enough.
+  await other.updates.runEnd('U1', 'z', { state: 'running', host: 0 })
+  await other.get()
+  await other.until(() => other.sent.length)
+  assert.equal(other.updates.get('U1').run.state, 'lost')
 })
 
 test('a closed input, and several lines stop at the first that fails', async () => {
@@ -323,6 +328,10 @@ test('the card: play where it may run, a reason where not, and the run with its 
   // The command that ran stays as it was when the agent asks for another one.
   const two = see(card({ command: 'make undo', run: { id: 'r', command: 'make ship', state: 'worked', ms: 1000, send: {}, tail: 'ok' } }))
   assert.match(two.text, /make shipWorked[^]*ok[^]*make undo/)
+  const said = [{ from: 'agent', text: 'x' }, { from: 'user', claim: true, ran: 'r', text: 'You ran the command: it worked' }]
+  const ran = (id) => see(card({ messages: said, run: { id, command: 'make ship', state: 'worked', ms: 1000, send: {} } })).text
+  assert.doesNotMatch(ran('r'), /You ran the command/, 'the box below says it')
+  assert.match(ran('r2'), /You ran the command: it worked/)
 })
 
 test('the confirmation sends exactly what it shows', async () => {

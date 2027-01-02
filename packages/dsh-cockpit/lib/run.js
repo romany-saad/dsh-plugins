@@ -109,6 +109,9 @@ export function createRuns({ updates, subprocess, folder, report, dataDir, log =
   const active = new Map() // thread id -> { run, handle, mark, cause }
   let closing = false
 
+  const isLost = (t) => t.run?.state === 'running' && !active.has(t.id) &&
+    (t.run.host === process.pid || !running(t.run.host) || Date.now() - Date.parse(t.run.startedAt) > t.run.limit + 60000)
+
   const read = (r) => {
     const got = r.handle?.collected.stdout?.readFrom(0)
     if (!got) return { text: '', cut: false }
@@ -220,6 +223,8 @@ export function createRuns({ updates, subprocess, folder, report, dataDir, log =
     },
     /** A thread as the page gets it: with its offer, and a running command's output so far. */
     async show(t) {
+      // Another DSH on this home ran it and is gone.
+      if (isLost(t)) for (const lost of await this.recover()) this.tell(lost)
       const r = active.get(t.id)
       const offered = await offer(t)
       const run = t.run?.state === 'running' && r?.run?.id === t.run.id ? { ...t.run, ms: r.started ? Date.now() - r.started : 0, ...outputTail(read(r).text) } : t.run
@@ -234,10 +239,8 @@ export function createRuns({ updates, subprocess, folder, report, dataDir, log =
     },
     /** Runs this DSH did not see the end of: their result is not known. Returns their threads. */
     async recover() {
-      const lost = updates.view().threads.filter((t) => t.run?.state === 'running' && !active.has(t.id) &&
-        (t.run.host === process.pid || !running(t.run.host) || Date.now() - Date.parse(t.run.startedAt) > t.run.limit + 60000))
       const out = []
-      for (const t of lost) {
+      for (const t of updates.view().threads.filter(isLost)) {
         const thread = await updates.runEnd(t.id, t.run.id, { state: 'lost', endedAt: now() })
         if (!thread) continue
         await rm(file(t.id), { force: true })
