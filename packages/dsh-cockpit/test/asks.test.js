@@ -167,7 +167,7 @@ test('a step\'s ask settled before picks existed keeps every answer it kept then
 
 test('Resolve on an ask is a claim the agent checks: it wakes the agent, and can come back with what is missing', async () => {
   const r = await rig()
-  await r.tool({ ...ask, title: 'Merge PR 7?', replies: undefined, suggested: undefined, command: 'gh pr merge 7' }, exec('a'))
+  await r.tool({ ...ask, title: 'Merge PR 7?', replies: undefined, suggested: undefined, command: 'gh pr merge 7', does: 'Merges PR 7.' }, exec('a'))
   const { body } = await r.click({ action: 'resolve' })
   assert.deepEqual([body.threads[0].state, withAgent(body.threads[0]), r.signals], ['open', true, 0])
   assert.match(r.sent[0].message.content[0].text, /^<system-reminder>\nThe user says update U1 [^]*Check this against the work[^]*<\/system-reminder>$/, 'a reminder: hooks that want the user\'s whole message leave it out')

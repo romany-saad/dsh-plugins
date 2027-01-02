@@ -98,8 +98,8 @@ export function makeCommandBox(React, { copyIcon: hostCopyIcon } = {}) {
   function CopyButton({ text, label, words = COPY_LABEL.idle, icon = true }) {
     const [state, copy] = useCopy(text)
     return h('span', { className: 'dshc-copy' },
-      h('button', { type: 'button', className: 'dshc-btn', 'aria-label': state === 'idle' ? label || 'Copy command' : COPY_LABEL[state], 'data-copy-state': state, onClick: copy },
-        icon ? drawIcon() : null, state === 'idle' ? words : COPY_LABEL[state]),
+      h('button', { type: 'button', className: 'dshc-btn' + (words ? '' : ' dshc-play'), title: words ? undefined : COPY_LABEL.idle, 'aria-label': state === 'idle' ? label || 'Copy command' : COPY_LABEL[state], 'data-copy-state': state, onClick: copy },
+        icon ? drawIcon() : null, (state === 'idle' ? words : COPY_LABEL[state]) || null),
       // Announce the result without moving focus.
       h('span', { role: 'status', className: 'dshc-sr' }, state === 'idle' ? '' : COPY_LABEL[state]))
   }

@@ -8,12 +8,13 @@ import { dshHomePath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { resolveConfig } from './lib/config.js'
 import { createAsks } from './lib/asks.js'
 import { createHq, dshSessions } from './lib/hq.js'
-import { createRelay } from './lib/relay.js'
+import { createHand, createRelay } from './lib/relay.js'
 import { decisionsOn, needsYou, problems, wroteOn } from './lib/rows.js'
 import { presentation } from './lib/present.js'
 import { registerRoutes } from './lib/route.js'
+import { createRuns } from './lib/run.js'
 import { createStore } from './lib/store.js'
-import { UPDATES, createUpdates, createUpdatesTool, updatesContext } from './lib/updates.js'
+import { UPDATES, createUpdates, createUpdatesTool, runMessage, updatesContext } from './lib/updates.js'
 import { RESULT_SPEC, TOOL_SPECS, createBoardTools } from './lib/tools.js'
 
 export const name = 'dsh-cockpit'
@@ -100,20 +101,46 @@ export function apply(ctx, rawConfig) {
   }
   const signal = (sessionId) => sendSignals(agents?.get(sessionId))
     .catch((error) => warn('a signal was not sent: ' + (error?.message ?? error)))
+  const sessionHeader = async (id) => agents?.get(id)?.session?.header ?? (await ctx.get('sessionPersistence').stat(id))?.header
   // HQ over every board. DSH keeps what waits for the user on the host, page open or not.
   const service = (name) => () => ctx.get(name)
   const hq = updates && createHq({
     store, updates, warn,
     session: async (id) => {
-      const header = agents?.get(id)?.session?.header ?? (await ctx.get('sessionPersistence').stat(id))?.header
+      const header = await sessionHeader(id)
       return header && { cwd: header.cwd, parent: ['subagent', 'side'].includes(header.origin) ? header.parentSession : undefined }
     },
     alive: async (id) => !workspaces?.archivedSessionIds?.includes(id) && Boolean(agents?.get(id) ?? await ctx.get('sessionPersistence').stat(id)),
     pending: () => ctx.get('typertGateway')?.getPendingRemoteEvents?.() ?? [],
     sessions: dshSessions({ controller: () => sessionController, workspaces: () => workspaces, query: service('sessionQuery'), references: service('sessionReferenceResolver') }),
   })
+  // The command of an update, run when the user confirms it on its card (lib/run.js).
+  const hand = updates && createHand({ asks, deliver })
+  const runs = updates && createRuns({
+    updates, dataDir, warn,
+    // A record of what ran. DSH shows a plugin's own log lines only while it starts, so this goes to the output of the DSH process.
+    log: (message) => console.info('dsh-cockpit: ' + new Date().toISOString() + ' ' + message),
+    subprocess: () => ctx.get('subprocess'),
+    // Where the agent worked when it posted the command, or its session; once that is gone, the board's project.
+    folder: async (t) => {
+      for (const find of [() => t.cwd, async () => (await sessionHeader(t.sessionId))?.cwd, async () => t.board && (await store.read(t.board))?.project]) {
+        const path = await Promise.resolve().then(find).catch(() => undefined)
+        if (await runs.isFolder(path)) return path
+      }
+    },
+    report: async (t, output, cut) => {
+      const why = await hand(t.id, (messageId) => updates.userRan(t.id, messageId), (thread, messageId) => runMessage(thread, messageId, output, cut))
+      if (why) warn('the result of ' + t.id + ' did not reach its agent: ' + why)
+    },
+  })
+  if (runs) {
+    ctx.effect(() => () => runs.dispose(), 'dsh-cockpit: the commands the user runs')
+    // A run this DSH did not see the end of: say so on the card, and tell its agent once sessions can be reached.
+    const lost = runs.recover().catch((error) => { warn('the runs of before were not checked: ' + (error?.message ?? error)); return [] })
+    ctx.inject(['sessionController', 'agents'], async () => { for (const t of (await lost).splice(0)) await runs.tell(t) })
+  }
   // The Board tab's routes, owner-only on the host connection (lib/route.js).
-  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, store, updates, asks, hq, deliver, signal }))
+  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, store, updates, asks, hq, runs, deliver, signal }))
   if (!config.tools.enabled) return
   // Subagents report to their parent: they get no updates context.
   const subagents = new Set()

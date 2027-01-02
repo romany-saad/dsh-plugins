@@ -4,12 +4,11 @@
 // behind the launch-token cookie and the Host/Origin checks. The raw web
 // server has none of that, so nothing here registers on it. GET and HEAD
 // only, but for the user's own actions in Updates.
-import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { listBoards } from '../reader.js'
 import { driftConfigured, linkOptions } from './config.js'
-import { unreachableText } from './relay.js'
+import { createHand } from './relay.js'
 import { BoardError, boardFile, createStore, parseBoard } from './store.js'
 import { boardTree } from './tree.js'
 import { claimMessage, replyPrompt, waitsForUser } from './updates.js'
@@ -117,12 +116,12 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
 }
 
 /** The Updates route: the threads and the switch, and the user's reply, resolve, reopen and close. */
-export function createUpdatesHandler({ updates, asks, deliver, hq, bindings = async () => new Map(), signal = async () => {} }) {
+export function createUpdatesHandler({ updates, asks, deliver, hq, runs, bindings = async () => new Map(), signal = async () => {} }) {
   // A thread written before its session opened a board takes the one it has now.
   const view = async (sessionId) => {
     const v = updates.view(sessionId)
     const now = await bindings()
-    const threads = v.threads.map((t) => ({ ...t, board: t.board ?? now.get(t.sessionId) }))
+    const threads = await Promise.all(v.threads.map(async (t) => ({ ...(runs ? await runs.show(t) : t), board: t.board ?? now.get(t.sessionId) })))
     // The sessions of each board shown: the ones that have it open, and the ones that wrote on it.
     const boardSessions = {}
     for (const { board } of threads) {
@@ -132,21 +131,13 @@ export function createUpdatesHandler({ updates, asks, deliver, hq, bindings = as
     // HQ asks without a session: the projects, the ideas and the sessions that wait for the user.
     return { ...v, handover: true, boardSessions, threads, ...(hq && !sessionId ? { hq: { ...await hq.view(threads), unattended: updates.unattendedSessions() } } : {}) }
   }
-  /** The user's turn in a thread goes to its agent; when it cannot, the thread stays theirs and says why. */
-  const hand = async (id, write, content) => {
-    const messageId = randomUUID()
-    const opened = await asks.reopen(id, () => write(messageId))
-    const { thread } = opened
-    try {
-      await deliver(thread, content(thread, messageId), messageId)
-    } catch (error) {
-      const why = unreachableText(error)
-      await asks.undeliver(opened, messageId, why)
-      return why
-    }
-  }
+  const hand = createHand({ asks, deliver })
   return async (request) => {
-    if (request.method !== 'POST') return json(await view(param(request, 'sessionId')))
+    if (request.method !== 'POST') {
+      const output = runs && param(request, 'output')
+      if (output) return json({ output: await runs.output(output) })
+      return json(await view(param(request, 'sessionId')))
+    }
     let a
     try {
       a = await request.json()
@@ -159,6 +150,8 @@ export function createUpdatesHandler({ updates, asks, deliver, hq, bindings = as
       else if (a.action === 'reopen') await signal((await asks.reopen(a.id, () => updates.userResolve(a.id, false))).thread.sessionId)
       else if (a.action === 'close') await asks.close(a.id, () => updates.userClose(a.id))
       else if (a.action === 'unattended') await updates.setUnattended(a)
+      else if (runs && a.action === 'run') await runs.start(a)
+      else if (runs && a.action === 'stop') runs.stop(a.id, a.run)
       else if (hq && (a.action === 'drop' || a.action === 'undrop')) await hq.drop(a.board, a.item, a.action === 'drop')
       else if (hq && a.action === 'refine') return json(await hq.refine(a))
       else return json({ error: 'unknown action' }, 400)
@@ -181,9 +174,9 @@ export function createUpdatesHandler({ updates, asks, deliver, hq, bindings = as
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
  */
-export function registerRoutes(ctx, { dataDir, config, store = createStore({ dataDir }), updates, asks, hq, deliver, signal }) {
+export function registerRoutes(ctx, { dataDir, config, store = createStore({ dataDir }), updates, asks, hq, runs, deliver, signal }) {
   if (updates) {
-    const handle = createUpdatesHandler({ updates, asks, hq, deliver, signal, bindings: () => store.readBindings() })
+    const handle = createUpdatesHandler({ updates, asks, hq, runs, deliver, signal, bindings: () => store.readBindings() })
     ctx.connection.fetch.register({
       path: UPDATES_ROUTE,
       methods: ['GET', 'POST'],

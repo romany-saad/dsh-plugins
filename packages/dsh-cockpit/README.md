@@ -17,15 +17,15 @@ A task board for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harn
 - **A card per board tool call** in the chat.
 - **A small reader** for scripts, with no DSH needed.
 
-The panel and the strips run no command and do not change the board. Your answers and the Inbox's buttons go to the agent, and the agent makes the change. In HQ, **Drop** marks an idea as dropped at once, and **Refine in new session** starts a session.
+The panel and the strips do not change the board, and run a command only when you confirm it on an update. Your answers and the Inbox's buttons go to the agent, and the agent makes the change. In HQ, **Drop** marks an idea as dropped at once, and **Refine in new session** starts a session.
 
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.13
+dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.14
 ```
 
-If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.13&path:packages/dsh-cockpit'`.
+If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.14&path:packages/dsh-cockpit'`.
 
 The Board tab, the strip and the chat cards need a profile with `@deepseek-ai/dsh-web-app`, such as `web`.
 
@@ -74,9 +74,9 @@ Process-map stages use `who: user` for your actions. Existing boards and process
 
 The Board tab has three parts: **Tasks**, the steps; **Updates**, messages the agent writes for you to read later, without having followed the chat; and **Inbox**, your own ideas for later (see Inbox). Each update has an id, such as U5, that you and the agent can use to refer to it.
 
-![The Updates list: a question with two quick replies, one marked suggested; a request to merge a PR with its command and Copy; and a piece of news with Got it](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates.png)
+![The Updates list: a question with two quick replies, one marked suggested; a request to merge a PR with its command, a play button and Copy; and a piece of news with Got it](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/updates.png)
 
-- **An ask** needs something from you: a decision, a limit or an action. It has an orange border. Click a quick reply, write your own, or press **Resolve** when it is settled. A command to run has a **Copy** button; Cockpit never runs it.
+- **An ask** needs something from you: a decision, a limit or an action. It has an orange border. Click a quick reply, write your own, or press **Resolve** when it is settled. A command has a **Copy** button and, where it can run from here, a play button (see Run a command).
 - **News** needs nothing back. **Got it** closes it at once, without waking the agent. You can still reply.
 
 The strip above the message box says what needs you, and opens it. On **Tasks**, the step that waits has an orange mark and **asks you: U5**, which opens the update.
@@ -99,6 +99,32 @@ If the agent stops without doing either, or DSH restarts, the update waits for y
 In the chat, your answers show as short cards, where the agent received them.
 
 ![The chat: "You marked U1 as resolved" on one line, and the reply to U3 as a card with its question](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/chat-answers.png)
+
+### Run a command
+
+When an update asks you to run a command, press play on its card. Nothing runs yet: you first see the exact command, the folder it runs in, what it does in the agent's words, and what the agent will get.
+
+![The confirmation: the command, its folder, what it does in the agent's words, and that the agent gets its output only if it fails, with Cancel and Run](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/run-confirm.png)
+
+- **Run** starts exactly what you see. If the agent has changed the command, the folder or what it gets since then, nothing runs and you are asked to look again. One run at a time; **Stop** ends it with everything it started.
+- **The card shows the result** and the end of the output. The agent gets the command and its exit code in place of **Resolve**, checks that it did what was intended, and settles the update or replies. It gets the output only in the cases the confirmation names.
+- **Several lines** stop at the first that fails.
+- **A command that needs you while it runs**, for a password, a question, an editor or a sign-in, has only **Copy**, with the reason. So has one whose agent did not say what it does, as in updates from before this version.
+
+![An update whose command failed: exit code 1, the end of the output, and "The agent also got the output"](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/run-failed.png)
+
+**Know this before you use it:**
+
+- The command runs as you, without a sandbox, as in your own terminal: it can do all that you can do. Read the command itself. What it does is only the agent's word.
+- **An agent that wants to can press this button.** No board tool can, and the agent is told not to. But an agent's shell runs as your user on your computer: it can find DSH's sign-in link in the log and use the page as you do, also from DSH's file sandbox. If you block some commands for your agents, block this way too.
+- Passwords or tokens in an output are not hidden. The agent is told never to ask for an output that may hold any.
+
+Limits:
+
+- A run is ended after 30 minutes. A program that waits for an answer gets none, and some then go on with their default.
+- The last 200 KB of an output are kept, without colours, until the update leaves the list. The agent gets at most the last 8,000 characters.
+- If DSH restarts during a run, the card says **Result not known**. After a crash the command may still be running.
+- Your shell's startup files are read, in bash or zsh, so programs are found as in your terminal. There is no play button on Windows.
 
 ### What you decided
 

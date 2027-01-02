@@ -970,8 +970,8 @@ function makeCommandBox(React, { copyIcon: hostCopyIcon } = {}) {
   function CopyButton({ text, label, words = COPY_LABEL.idle, icon = true }) {
     const [state, copy] = useCopy(text)
     return h('span', { className: 'dshc-copy' },
-      h('button', { type: 'button', className: 'dshc-btn', 'aria-label': state === 'idle' ? label || 'Copy command' : COPY_LABEL[state], 'data-copy-state': state, onClick: copy },
-        icon ? drawIcon() : null, state === 'idle' ? words : COPY_LABEL[state]),
+      h('button', { type: 'button', className: 'dshc-btn' + (words ? '' : ' dshc-play'), title: words ? undefined : COPY_LABEL.idle, 'aria-label': state === 'idle' ? label || 'Copy command' : COPY_LABEL[state], 'data-copy-state': state, onClick: copy },
+        icon ? drawIcon() : null, (state === 'idle' ? words : COPY_LABEL[state]) || null),
       // Announce the result without moving focus.
       h('span', { role: 'status', className: 'dshc-sr' }, state === 'idle' ? '' : COPY_LABEL[state]))
   }
@@ -1399,6 +1399,14 @@ const UPDATES_CSS = [
   '.dshc-sig button:hover{background:var(--dsw-alias-interactive-bg-hover)}',
   '.dshc-sig svg{flex:none;color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 80%,var(--dsw-alias-label-primary))}.dshc-sig[data-action=reopened] svg{color:inherit}',
   '.dshc-sig span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  // A command and its run: one box, the run's head and output under the command.
+  '.dshc-run{margin:0 10px 10px;border:1px solid var(--dshc-border);border-radius:8px;overflow:hidden;background:var(--dshc-l2)}.dshc-up .dshc-run .dshc-cmd{margin:0;border:0;border-radius:0;background:none;padding:6px 6px 6px 10px}.dshc-runc{min-width:0}.dshc-runc code{display:block}.dshc-runb{display:flex;gap:4px}.dshc-play{min-width:26px;height:24px;padding:0 5px;justify-content:center}.dshc-word{display:inline-block;max-width:100%;text-indent:0}.dshc-runc code,.dshc-rd pre code{display:block;counter-reset:dshc-line}.dshc-line{display:block;min-height:18px;padding-left:2ch;text-indent:-2ch}.dshc-line[data-numbered]{position:relative;padding-left:3ch;text-indent:0;counter-increment:dshc-line}.dshc-line[data-numbered]::before{content:counter(dshc-line);position:absolute;left:0;width:2ch;text-align:right;color:var(--dshc-s);opacity:.75}',
+  '.dshc-runn{display:flex;gap:6px;margin:0;padding:6px 10px;border-top:1px solid var(--dshc-border);font-size:12px;line-height:18px;color:var(--dshc-s)}.dshc-runn svg{flex:none;margin-top:2px}',
+  '.dshc-runo{border-top:1px solid var(--dshc-border);background:var(--dshc-l0)}.dshc-runh{display:flex;align-items:center;gap:6px;min-height:34px;padding:4px 6px 4px 10px;font-size:12px;line-height:18px;color:var(--dshc-s)}.dshc-runh b{font-weight:500;color:var(--dshc-p)}.dshc-runh>:last-child{flex:none;max-width:50%;margin-left:auto}.dshc-runh>span:nth-of-type(2){min-width:0;overflow-wrap:anywhere}.dshc-runh svg{flex:none}.dshc-runs{text-align:right}',
+  '.dshc-runo pre,.dshc-rd pre{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}.dshc-rd pre code{font:inherit}.dshc-runo pre{padding:0 10px 8px;max-height:300px;overflow-y:auto;color:var(--dshc-s)}.dshc-runm{margin:0 10px 4px;font-size:12px;color:var(--dshc-s)}',
+  '.dshc-runok,.dshc-runbad,.dshc-runoff{display:inline-flex}.dshc-runok,.dshc-sig .dshc-runok svg{color:var(--dshc-ok-mark,var(--dsw-alias-state-success-primary))}.dshc-runbad,.dshc-sig .dshc-runbad svg{color:var(--dsw-alias-state-error-primary)}.dshc-runoff,.dshc-sig .dshc-runoff svg{color:var(--dsw-alias-label-secondary)}',
+  '.dshc-up[data-with-agent] .dshc-run{background:var(--pane) border-box;border-color:var(--edge)}.dshc-up[data-with-agent] .dshc-run :is(.dshc-runo,.dshc-cmd){background:none}',
+  '.dshc-rd{font-size:14px;line-height:22px}.dshc-rd pre{max-height:34vh;overflow-y:auto;padding:10px 12px;border-radius:8px;background:var(--dshc-l2);border:1px solid var(--dshc-border)}.dshc-rd h4{margin:14px 0 2px;font-size:13px;line-height:20px;font-weight:500;color:var(--dshc-s)}.dshc-rd p,.dshc-rd ul{margin:0;overflow-wrap:anywhere}.dshc-rd ul{padding-left:18px}.dshc-rd b{font-weight:500;color:var(--dshc-p)}.dshc-rd :is(.dshc-rdw,.dshc-rdwarn){display:flex;gap:6px;margin-top:8px;font-size:13px;line-height:20px;color:var(--dshc-s)}.dshc-rd .dshc-rdwarn{margin:0 0 10px;color:var(--dshc-warn)}.dshc-rd svg{flex:none;margin-top:3px}.dshc-rd .dshc-rdn{margin-top:2px;font-size:13px;color:var(--dshc-s)}',
   '.dshc-done-h{display:flex;align-items:center;gap:4px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;font-weight:500;color:var(--dshc-s);cursor:pointer}',
 ].join('\n')
 
@@ -1440,7 +1448,7 @@ const signalDefinition = {
   ...replyDefinition,
   kind: SIGNAL_NODE,
   match: (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === SIGNAL_NODE ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
-  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action }),
+  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action, ...(event.data.source.action === 'ran' ? { run: event.data.source.state, code: event.data.source.code } : {}) }),
   buildViewNode: (context) => {
     const node = replyDefinition.buildViewNode(context)
     return node && { ...node, kind: SIGNAL_NODE }
@@ -1450,7 +1458,9 @@ const signalDefinition = {
 /** The user answered or resolved it, and the agent has not settled it yet. */
 const withAgent = (t) => t.state === 'open' && Boolean(t.pending)
 /** On the user's list: open, and not with the agent. */
-const threadWaits = (t) => t.state === 'open' && !t.pending
+const threadWaits = (t) => t.state === 'open' && !t.pending && !isRunning(t)
+/** The user runs its command, and it has not ended. */
+const isRunning = (t) => Boolean(t.run) && t.run.state === 'running'
 /** Something the agent needs from the user, not only news. */
 const isAsk = (t) => threadWaits(t) && !t.fyi
 const openThreads = (data, sessionId) => (data && data.threads ? data.threads.filter((t) => threadWaits(t) && (sessionId === undefined || t.sessionId === sessionId)) : [])
@@ -1479,7 +1489,22 @@ function orderThreads(threads, sessionId) {
 /** The conversations of a board: the ones DSH lists, without subagents, last updated first. */
 const boardConversations = (ids, sessions) => (ids || []).filter((id) => sessions[id] && sessions[id].origin !== 'subagent').sort((a, b) => (sessions[b].updatedAt || 0) - (sessions[a].updatedAt || 0))
 
-function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CommandBox, warnIcon }) {
+/** The lines of a command its card shows before "Show all". */
+const RUN_LINES = 5
+/** What the agent asked to get, as the host compares it. */
+const sendOf = (t) => ({ worked: Boolean(t.output && t.output.worked), failed: Boolean(t.output && t.output.failed) })
+const sentWords = (send) => (send.worked && send.failed ? 'Its output, whether it works or fails.' : send.failed ? 'If it fails, also its output. If it works, not.' : send.worked ? 'If it works, also its output. If it fails, not.' : 'Not its output.')
+/** What it did get. */
+const gotWords = (run) => ((run.state === 'worked' ? run.send.worked : run.state !== 'lost' && run.send.failed) ? 'The agent also got the output' : 'The agent did not get the output')
+const runTitle = (run) => ({ running: 'Running', worked: 'Worked', failed: run.error ? 'Could not start' : 'Failed', stopped: 'Stopped', limit: 'Ended', lost: 'Result not known' })[run.state]
+const lasted = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s' }
+function runDetail(run) {
+  if (run.state === 'lost') return ' · DSH restarted while it ran. It may still be running.'
+  const how = run.state === 'limit' ? ' at the limit of ' + Math.round(run.limit / 60000) + ' minutes' : run.state !== 'failed' ? '' : run.error ? ': ' + run.error : run.code === undefined ? ' by the signal ' + run.signal : ' with exit code ' + run.code
+  return how + (run.ms === undefined || run.error ? '' : ' · ' + lasted(run.ms))
+}
+
+function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyButton, warnIcon }) {
   const h = React.createElement
   /** DSH's own spinner; the words beside it say what it means. */
   const spinner = (size = 12) => { const Dot = primitives() && primitives().StateDot; return Dot ? h(Dot, { state: 'ongoing', size }) : null }
@@ -1553,6 +1578,82 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
         : h('input', { type: 'checkbox', role: 'switch', checked, disabled, 'aria-label': label, onChange: (e) => change(e.target.checked) }))
   }
 
+  const hostIcon = (name, size) => { const Icon = (primitives() || {})[name]; return Icon ? h(Icon, { size }) : null }
+  const runIcon = (state, size = 14) => (state === 'worked' ? h('span', { className: 'dshc-runok' }, hostIcon('IconCheckCircleOutlineRegular', size))
+    : state === 'failed' || state === 'limit' ? h('span', { className: 'dshc-runbad' }, hostIcon('IconCloseCircleFillRegular', size)) : state === 'stopped' ? h('span', { className: 'dshc-runoff' }, hostIcon('IconStopFillRegular', size)) : warnIcon())
+  /**
+   * The command as it runs. A word never breaks at its hyphens. Several lines have numbers, drawn by the style so that they are
+   * never copied, and what wraps is set in: so the rest of a long line cannot be taken for a command of its own.
+   */
+  const words = (command) => { const lines = command.split('\n'); return lines.map((line, n) => h('span', { key: n, className: 'dshc-line', 'data-numbered': lines.length > 1 ? '' : undefined },
+    line.split(/(\s+)/).map((w, i) => (i % 2 ? w : h('span', { key: i, className: 'dshc-word' }, w))))) }
+
+  /** What the user confirms: the command as it was when they pressed play, and what goes to the agent. */
+  function RunDialog({ shown, close, run }) {
+    const { Modal, Button } = primitives()
+    return h(Modal, { open: true, onClose: close, title: 'Run this command?', closeLabel: 'Close',
+      footer: h(React.Fragment, null, h(Button, { variant: 'outline', onClick: close }, 'Cancel'), h(Button, { variant: 'primary', onClick: run }, shown.lost ? 'Run again' : 'Run')) },
+    h('div', { className: 'dshc-rd', 'data-dsh-cockpit-card': '', 'data-run-dialog': '' },
+      shown.lost ? h('p', { className: 'dshc-rdwarn', role: 'alert' }, warnIcon(), h('span', null, 'The last run has no known result. It may have finished, or still be running.')) : null,
+      h('pre', { tabIndex: 0 }, h('code', null, words(shown.command))),
+      shown.command.includes('\n') ? h('p', { className: 'dshc-rdn' }, 'It stops at the first line that fails.') : null,
+      h('p', { className: 'dshc-rdw' }, hostIcon('IconFolderOpenOutlineRegular', 14), h('span', null, 'In ', h('b', null, shown.cwd), ', with your own permissions')),
+      h('h4', null, 'What it does, in the agent\'s words'), h('p', { dir: 'auto' }, shown.does),
+      h('h4', null, 'What the agent gets'),
+      h('ul', null, h('li', null, 'The command and whether it worked (its exit code).'), h('li', null, sentWords(shown.send))),
+      h('p', { className: 'dshc-rdn' }, 'You see the output here either way.')))
+  }
+
+  /** The command of an update with Copy, play where it may run, and the last run with its output. */
+  function RunBox({ t, act, busy }) {
+    const [shown, setShown] = React.useState(undefined)
+    const [all, setAll] = React.useState(false)
+    const [full, setFull] = React.useState(undefined)
+    const [error, setError] = React.useState('')
+    const run = t.run
+    React.useEffect(() => { setFull(undefined) }, [run && run.id, run && run.state])
+    // The command that ran, when the agent has asked for another one since.
+    const other = run && run.command !== t.command
+    const offer = t.offer || {}
+    const host = primitives() || {}
+    const play = offer.cwd && threadWaits(t) && host.Modal && host.Button
+    const start = async () => {
+      const a = shown
+      setShown(undefined)
+      setError('')
+      try { await act({ action: 'run', id: t.id, command: a.command, cwd: a.cwd, send: a.send, last: a.last }) } catch (e) { setError(e.message) }
+    }
+    const earlier = async () => {
+      try { const res = await fetch(url + '?output=' + encodeURIComponent(t.id), { cache: 'no-store' }); const body = await res.json(); if (!res.ok) throw new Error(body.error); if (body.output) setFull(body.output) } catch (e) { setError(e.message) }
+    }
+    // All of a running command's output goes on growing.
+    React.useEffect(() => { if (full !== undefined && isRunning(t)) earlier() }, [run && run.ms])
+    const box = (command, buttons) => {
+      const lines = command.split('\n')
+      const cut = !all && lines.length > RUN_LINES + 1
+      return h('div', { className: 'dshc-cmd', 'data-command-box': '' },
+        h('div', { className: 'dshc-runc' }, h('code', null, words(cut ? lines.slice(0, RUN_LINES).join('\n') : command)), cut ? h('button', { type: 'button', className: 'dshc-uplink', onClick: () => setAll(true) }, 'Show all ' + lines.length + ' lines') : null),
+        h('span', { className: 'dshc-runb' }, buttons, h(CopyButton, { text: command, label: 'Copy command for ' + t.id, words: '' })))
+    }
+    const text = full === undefined ? run && run.tail : full
+    const result = run ? h('div', { className: 'dshc-runo', 'data-run': run.state },
+      h('div', { className: 'dshc-runh', role: 'status' }, isRunning(t) ? spinner() : runIcon(run.state), h('span', null, h('b', null, runTitle(run)), runDetail(run)),
+        isRunning(t) ? h('button', { type: 'button', className: 'dshc-btn', onClick: () => act({ action: 'stop', id: t.id, run: run.id }).catch((e) => setError(e.message)) }, hostIcon('IconStopFillRegular', 12), 'Stop')
+          : h('span', { className: 'dshc-runs' }, t.unreachable ? 'The agent did not get it' : gotWords(run))),
+      run.cut && full !== undefined ? h('p', { className: 'dshc-runm' }, 'Only the end was kept.') : null,
+      full === undefined && run.more ? h('button', { type: 'button', className: 'dshc-uplink dshc-runm', onClick: earlier }, run.cut ? 'Show more of the output' : 'Show ' + run.more + ' earlier line' + (run.more === 1 ? '' : 's')) : null,
+      text ? h('pre', { tabIndex: 0 }, text) : null) : null
+    return h(React.Fragment, null,
+      other ? h('div', { className: 'dshc-run' }, box(run.command), result) : null,
+      t.command && (t.state === 'open' || !other) ? h('div', { className: 'dshc-run' },
+        box(t.command, play ? h('button', { type: 'button', className: 'dshc-btn dshc-play', disabled: busy, title: 'See what it does, then run it', 'aria-label': 'Run the command of ' + t.id,
+          onClick: () => setShown({ command: t.command, cwd: offer.cwd, does: t.does, send: sendOf(t), last: run ? run.id : null, lost: Boolean(run) && run.state === 'lost' }) }, hostIcon('IconPlayOutlineRegular', 14) || 'Run') : null),
+        offer.terminal ? h('p', { className: 'dshc-runn' }, hostIcon('IconTerminalOutlineRegular', 14), h('span', null, 'Needs a terminal: ' + offer.terminal + ' Copy it, run it there, then press Resolve.')) : offer.copy ? h('p', { className: 'dshc-runn' }, h('span', null, offer.copy)) : null,
+        other ? null : result) : null,
+      error ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null,
+      shown ? h(RunDialog, { shown, close: () => setShown(undefined), run: start }) : null)
+  }
+
   /** How many updates are on the user's list: orange when one of them asks for something, grey when all are news. waiting: sessions that wait for an approval, in HQ. */
   function UpdateCount({ threads, waiting = 0, ...props }) {
     const n = threads.filter(threadWaits).length + waiting
@@ -1600,11 +1701,14 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
       ref.current.focus({ preventScroll: true })
     })
     const button = (action, label, title) => h('button', { type: 'button', className: 'dshc-btn', disabled: busy, title, onClick: () => run({ action }) }, label)
-    const cut = !older && t.messages.length > 4 ? t.messages.length - 3 : 0
+    // The last run stands in the box of its command.
+    const messages = t.messages.filter((m) => !m.ran || !t.run || m.ran !== t.run.id)
+    const cut = !older && messages.length > 4 ? messages.length - 3 : 0
     return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': withAgent(t) ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
       h('header', { className: 'dshc-uphd' },
         h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
         !open ? button('reopen', 'Reopen')
+          : isRunning(t) && !t.pending ? null
           : !mine ? h('span', { className: 'dshc-with', role: 'status' }, h('span', { className: 'dshc-mk', 'data-mark': 'now', 'aria-hidden': true }), 'With the agent')
           : h('span', { className: 'dshc-upacts' }, t.unreachable ? button('close', 'Close anyway', 'Close it for good: no agent will check it') : null,
             t.fyi ? button('resolve', 'Got it') : button('resolve', 'Resolve', 'Tell the agent this is settled: it checks, then closes it')),
@@ -1616,9 +1720,9 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
           open ? null : h('span', null, 'Resolved by ' + (t.resolvedBy === 'user' ? 'you' : 'the agent') + (t.reason ? ': ' + t.reason : '')))),
       h('div', { className: 'dshc-upms' },
         cut ? h('button', { type: 'button', className: 'dshc-uplink dshc-upold', onClick: () => setOlder(true) }, 'Show ' + cut + ' earlier') : null,
-        t.messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, 'data-claim': m.claim ? '' : undefined, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
-          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim ? 'You marked this as resolved' : m.text)))),
-      open && t.command ? h(CommandBox, { command: t.command, label: 'Copy command for ' + t.id }) : null,
+        messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, 'data-claim': m.claim ? '' : undefined, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
+          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim && !m.ran ? 'You marked this as resolved' : m.text)))),
+      (open && t.command) || t.run ? h(RunBox, { t, act, busy }) : null,
       mine && t.unreachable ? h('p', { className: 'dshc-upnote', role: 'alert' }, t.unreachable)
         : mine && t.returned ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent stopped without answering this. You can send it again.') : null,
       mine && t.replies ? h('div', { className: 'dshc-upq' }, t.replies.map((r) => h('button', { key: r, type: 'button', className: 'dshc-btn', disabled: busy, 'data-suggested': r === t.suggested ? '' : undefined, onClick: () => run({ action: 'reply', text: r }) },
@@ -1662,6 +1766,11 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
 
   /** "✓ You marked U5 as resolved · title", in the chat where the agent got it. */
   function SignalLine({ data, openUpdates }) {
+    if (data.action === 'ran') {
+      const how = { worked: 'it worked', failed: data.code === undefined ? 'it failed' : 'it failed with exit code ' + data.code, stopped: 'you stopped it', limit: 'it was ended at the time limit', lost: 'its result is not known' }[data.run]
+      return h('div', { className: 'dshc-sig', 'data-update-signal': data.id, 'data-action': data.action },
+        h('button', { type: 'button', title: 'Open Updates', onClick: openUpdates }, runIcon(data.run), h('span', null, 'You ran the command of ' + data.id + ': ' + how + ' · ' + data.title)))
+    }
     const Icon = primitives() && primitives()[data.action === 'reopened' ? 'IconRefreshOutlineRegular' : 'IconCheckCircleOutlineRegular']
     return h('div', { className: 'dshc-sig', 'data-update-signal': data.id, 'data-action': data.action },
       h('button', { type: 'button', title: 'Open Updates', onClick: openUpdates }, Icon ? h(Icon, { size: 14 }) : null, h('span', null, 'You ' + (data.action === 'claimed' ? 'marked ' + data.id + ' as resolved' : data.action + ' ' + data.id) + ' · ' + data.title)))
@@ -1689,7 +1798,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
   return { useUpdates, want, spinner, Toggle, Thread, UpdateCount, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine }
 }
 
-return { holdLight, UPDATES_CSS, parseReply, messageCard, REPLY_NODE, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, threadWaits, isAsk, openThreads, readView, boardAsks, agentWait, withAsks, orderThreads, boardConversations, makeUpdates }
+return { holdLight, UPDATES_CSS, parseReply, messageCard, REPLY_NODE, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, threadWaits, isRunning, isAsk, openThreads, readView, boardAsks, agentWait, withAsks, orderThreads, boardConversations, sendOf, sentWords, gotWords, runTitle, runDetail, makeUpdates }
 })(),
 "./hq.js": (() => {
 // HQ, the left sidebar's page: the updates and the open ideas of every board,
@@ -2332,7 +2441,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CopyButton, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 const { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine } = updatesUi
 const { HqPage, HqBadge, RefineCard } = makeHq(React, { primitives, chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(14), trayIcon: () => trayIcon(), ui: updatesUi, rules: { boardConversations, isAsk, orderThreads, threadWaits } })
 
