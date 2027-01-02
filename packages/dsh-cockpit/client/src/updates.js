@@ -392,8 +392,10 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       try { await act({ action: 'run', id: t.id, command: a.command, cwd: a.cwd, send: a.send, last: a.last }) } catch (e) { setError(e.message) }
     }
     const earlier = async () => {
-      try { const res = await fetch(url + '?output=' + encodeURIComponent(t.id), { cache: 'no-store' }); const body = await res.json(); if (!res.ok) throw new Error(body.error); setFull(body.output) } catch (e) { setError(e.message) }
+      try { const res = await fetch(url + '?output=' + encodeURIComponent(t.id), { cache: 'no-store' }); const body = await res.json(); if (!res.ok) throw new Error(body.error); if (body.output) setFull(body.output) } catch (e) { setError(e.message) }
     }
+    // All of a running command's output goes on growing.
+    React.useEffect(() => { if (full !== undefined && isRunning(t)) earlier() }, [run && run.ms])
     const box = (command, buttons) => {
       const lines = command.split('\n')
       const cut = !all && lines.length > RUN_LINES + 1

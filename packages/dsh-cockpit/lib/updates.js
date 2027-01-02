@@ -89,10 +89,11 @@ function commandOf(a) {
   const interactive = a.interactive === undefined ? undefined : text(a.interactive, 'interactive').replace(/\s+/g, ' ')
   if (interactive === undefined && a.does === undefined) throw new BoardError('invalid_input', 'A command needs does: what it does and changes, in plain words, which the user reads before running it. Or, when it needs them while it runs, interactive: why.')
   for (const k of ['output_on_success', 'output_on_failure']) if (a[k] !== undefined && typeof a[k] !== 'boolean') throw new BoardError('invalid_input', k + ' must be true or false.')
-  return { command: text(a.command, 'command'), ...(a.does !== undefined ? { does: text(a.does, 'does') } : {}), ...(interactive ? { interactive } : {}),
+  const command = text(a.command, 'command')
+  return { command, ...(a.does !== undefined ? { does: text(a.does, 'does'), doesFor: command } : {}), ...(interactive ? { interactive } : {}),
     ...(a.output_on_success || a.output_on_failure ? { output: { worked: a.output_on_success === true, failed: a.output_on_failure === true } } : {}), ...(a.cwd ? { cwd: a.cwd } : {}) }
 }
-const COMMAND_FIELDS = ['command', 'does', 'interactive', 'output', 'cwd']
+const COMMAND_FIELDS = ['command', 'does', 'doesFor', 'interactive', 'output', 'cwd']
 
 export function createUpdates({ dataDir, now = () => new Date().toISOString() }) {
   const file = join(dataDir, 'updates.json')

@@ -22,7 +22,6 @@ const at = (words) => new RegExp('(?:^|[\\n;&|(]|\\b(?:sudo|env|exec|then|do)\\s
 const NEEDS_THE_USER = [
   [at('sudo(?!\\s+(?:-\\S+\\s+)*-n\\b)|su|passwd|ssh-keygen|ssh-copy-id'), 'it may ask for a password.'],
   [at('vi|vim|nvim|nano|emacs|less|more|man|top|htop|watch|fzf'), 'it opens a full-screen program.'],
-  [/\bgit\s+(?:\S+\s+)*?(?:rebase\s+(?:\S+\s+)*?(?:-i|--interactive)|add\s+(?:\S+\s+)*?(?:-p|-i|--patch|--interactive))\b/, 'it opens an editor or asks questions.'],
   [at('[\\w.-]+\\s+(?:auth\\s+|sso\\s+)?login(?![^\\n]*--(?:with-token|password-stdin))'), 'it asks you to sign in.'],
   [at('read\\s+-\\w+'), 'it asks a question.'],
   [/\/dev\/tty\b/, 'it asks a question.'],
@@ -38,6 +37,12 @@ const BLANK = /(?<!<)<[A-Za-z](?:[A-Za-z0-9 _-]*[A-Za-z0-9])?>|\bYOUR[_-][A-Z]/
 export function terminalReason(command) {
   if (HIDDEN.test(command)) return 'it has characters that do not show, so what you see may not be what runs.'
   if (BLANK.test(command) && !command.includes('</')) return 'it has a blank for you to fill in.'
+  // Word by word: a pattern over the whole line takes seconds on a long one.
+  for (const part of command.split(/[\n;&|]/)) {
+    const words = part.split(/\s+/)
+    const has = (...any) => any.some((w) => words.includes(w))
+    if (has('git') && ((has('rebase') && has('-i', '--interactive')) || (has('add') && has('-p', '-i', '--patch', '--interactive')))) return 'it opens an editor or asks questions.'
+  }
   return NEEDS_THE_USER.find(([found]) => found.test(command))?.[1]
 }
 
@@ -47,9 +52,10 @@ export function terminalReason(command) {
 export function plainOutput(text) {
   return text
     .replace(/\u001b(?:\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[P^_X][^\u001b]*(?:\u001b\\)?|\[[0-?]*[ -/]*[@-~]?|[ -/]*[0-~]?)/g, '')
-    .replace(/\r+\n/g, '\n').replace(/[^\n]*\r(?=[^\n])/g, '')
+    // No patterns here that look ahead over a long run of the same character: they would hold up all of DSH.
+    .split('\n').map((line) => { let end = line.length; while (line[end - 1] === '\r') end -= 1; return line.slice(line.lastIndexOf('\r', end - 1) + 1, end) }).join('\n')
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
-    .replace(/\s+$/, '')
+    .trimEnd()
 }
 
 const endOf = (text, chars) => { if (text.length <= chars) return text; const cut = text.slice(-chars); const line = cut.indexOf('\n'); return line >= 0 && line < cut.length - 1 ? cut.slice(line + 1) : cut }
@@ -130,7 +136,8 @@ export function createRuns({ updates, subprocess, folder, report, dataDir, log =
   async function offer(t) {
     if (t.state !== 'open' || t.command === undefined) return undefined
     if (t.interactive) return { terminal: t.interactive }
-    if (!t.does) return { copy: 'The agent did not say what this command does, so it can only be copied.' }
+    // does belongs to this command: an older Cockpit that changes the command leaves the old words standing.
+    if (!t.does || t.doesFor !== t.command) return { copy: 'The agent did not say what this command does, so it can only be copied.' }
     const reason = terminalReason(t.command)
     if (reason) return { terminal: reason }
     if (!subprocess() || process.platform === 'win32') return { copy: undefined }
@@ -155,7 +162,7 @@ export function createRuns({ updates, subprocess, folder, report, dataDir, log =
       const run = { id: randomUUID(), command: a.command, cwd: a.cwd, send: { worked: a.send.worked, failed: a.send.failed }, state: 'running', startedAt: now(), host: process.pid, limit: limitMs }
       // Compared with the thread as it is in the same write that marks it as running.
       await updates.runStart(t.id, run, (current) => {
-        if (current.command !== a.command || current.interactive || !current.does || !same(sendOf(current), run.send)) throw new BoardError('invalid_input', CHANGED)
+        if (current.command !== a.command || current.interactive || !current.does || current.doesFor !== a.command || !same(sendOf(current), run.send)) throw new BoardError('invalid_input', CHANGED)
         if ((current.run?.id ?? null) !== a.last) throw new BoardError('invalid_input', 'This command was run meanwhile, perhaps from another page. Look at its result first; nothing ran now.')
       })
       held.run = run

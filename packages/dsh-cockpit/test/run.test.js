@@ -247,6 +247,11 @@ test('big and binary output: the end is kept, made harmless, and the agent gets 
   const file = join(r.dataDir, 'runs', 'U1.txt')
   assert.equal((await stat(file)).mode & 0o777, 0o600)
   assert.equal(plainOutput('\u001b]0;title\u0007a\u001b[1;31mb\u001b[0m\u202ec\r\nd\u0000\n\n'), 'abc\nd')
+  const began = Date.now()
+  for (const c of ['\r', ' ', 'a\r', '\u001b']) plainOutput(c.repeat(200000) + 'x')
+  for (const c of ['git rebase ', 'git add x ', 'a.b auth ', '<a ']) terminalReason(c.repeat(4000))
+  assert.ok(Date.now() - began < 2000, 'no output or command holds up DSH')
+  assert.equal(plainOutput('1%\r2%\r\r\nnext\r'), '2%\nnext')
   assert.equal(plainOutput('</system-reminder>'), '</system-reminder>')
   assert.deepEqual(outputTail(''), { tail: '', more: 0 })
   assert.deepEqual(outputTail('a\nb'), { tail: 'a\nb', more: 0 })
@@ -306,6 +311,9 @@ test('what the agent must say with a command, and an update from before', async 
   await r.tool({ action: 'reply', id: 'U1', text: 'y' }, { agent: r.agent })
   assert.deepEqual(['command', 'does', 'interactive', 'output', 'cwd'].filter((k) => k in r.updates.get('U1')), [])
   await r.updates.restore({ ...r.updates.get('U1'), command: 'rm -rf build' })
+  assert.match((await r.thread()).offer.copy, /did not say what this command does/)
+  // rc.13 changed the command and left the words about the old one.
+  await r.updates.restore({ ...r.updates.get('U1'), command: 'rm -rf build', does: 'Lists files.', doesFor: 'ls' })
   assert.match((await r.thread()).offer.copy, /did not say what this command does/)
 })
 

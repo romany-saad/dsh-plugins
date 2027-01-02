@@ -1,10 +1,17 @@
 # Changelog
 
-### Not released yet
+## 0.6.0-rc.14
 
-- **Run a command from its update.** A play button on the card shows the exact command, its folder, what it does in the agent's words and what the agent will get, and runs it when you confirm. The card shows the output as it comes, **Stop**, and the result; the agent gets the exit code in place of **Resolve**, and the output only in the cases the confirmation names. A command that needs you while it runs, such as a sign-in, has only **Copy**. Runs end after 30 minutes. Read [what to know before you use it](README.md#run-a-command): an agent's shell could press this button too.
-- For a command, the agent must now say in `board_updates` what it does (`does`) or why it needs a terminal (`interactive`). Commands in older updates have only **Copy**.
-- The Copy button of a command is now an icon.
+You can now run the command of an update right from its card, without copying it into a terminal.
+
+- **A play button beside the command.** It first shows the exact command, the folder it runs in, what it does in the agent's words, and what the agent will get. Only **Run** starts it, and only if nothing has changed since. The card shows the output as it comes, with **Stop**, and then the result.
+- **The agent gets the command and its exit code,** in place of **Resolve**. It checks that the command did what was intended, then settles the update or replies. It gets the output only in the cases the confirmation names; you see it either way.
+- **Some commands have only Copy:** those that need you while they run, for a password, a question, an editor or a sign-in, and those the agent did not explain. Commands in updates from before this version are among them.
+- **Limits.** A run ends after 30 minutes. Several lines stop at the first that fails. A program that asks something gets no answer. The last 200 KB of the output are kept, and the agent gets at most the last 8,000 characters. If DSH restarts during a run, its result is not known. There is no play button on Windows.
+- **The risk:** a command runs with all your rights and without a sandbox, and a program on your computer that can sign in to DSH, such as an agent's shell, could press the button too. [What to know before you use it](README.md#run-a-command).
+- The **Copy** button of a command is now an icon, and a command of several lines has line numbers, which are not copied.
+
+Restart DSH after the update: reloading the page is not enough. You can go back to 0.6.0-rc.13: it reads the same files and shows the commands with **Copy** only, without their results; where you ran one, the update says "You marked this as resolved".
 
 ## 0.6.0-rc.13
 
