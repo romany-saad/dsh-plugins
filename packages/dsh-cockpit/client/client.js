@@ -1347,7 +1347,7 @@ function holdLight(el) {
 }
 
 const UPDATES_CSS = [
-  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
+  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
   '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}[data-updates-badge]{margin:0}',
@@ -1711,7 +1711,9 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyB
     React.useEffect(() => {
       if (!wanted || wanted.id !== t.id || Date.now() - wanted.at > 5000 || !ref.current) return
       wanted = undefined
-      ref.current.scrollIntoView({ block: 'center' })
+      // One taller than the view opens at its title.
+      const view = ref.current.closest('[data-dsh-cockpit-board]')
+      ref.current.scrollIntoView({ block: view && ref.current.offsetHeight > view.clientHeight - 120 ? 'start' : 'center' })
       ref.current.focus({ preventScroll: true })
     })
     const button = (action, label, title) => h('button', { type: 'button', className: 'dshc-btn', disabled: busy, title, onClick: () => run({ action }) }, label)
@@ -1824,13 +1826,13 @@ return { holdLight, UPDATES_CSS, parseReply, messageCard, REPLY_NODE, replyDefin
 // by project. An import-free module (client/build.mjs inlines it); the host's
 // half is lib/hq.js, and the cards and counts come from makeUpdates.
 const HQ_CSS = [
-  '.dshc-hq{container:dshc-hq/inline-size;padding:24px 16px}.dshc-hqin{max-width:1028px;margin:0 auto}.dshc-hqin h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
-  '.dshc-hqbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 12px 20px}',
+  '.dshc-hq{container:dshc-hq/inline-size;padding:24px 16px}.dshc-hqin{max-width:1028px;margin:0 auto}.dshc-hqin h1{margin:0 12px 4px;font-size:20px;line-height:28px;font-weight:600}',
+  '.dshc-hqbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px;padding:8px 12px}',
   '.dshc-hqbar .dshc-vsw button{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;font-size:13px}.dshc-hqbar .dshc-n,.dshc-pjh .dshc-n,.dshc-bline>.dshc-n{margin:0}',
   '.dshc-pi{display:inline-flex;flex:none;width:14px;height:14px}.dshc-pi svg{width:14px;height:14px}',
   '.dshc-hqgrid{display:grid;grid-template-columns:224px minmax(0,1fr);gap:0 24px;padding:0 12px 24px 4px}.dshc-hqmain{display:flex;flex-direction:column;gap:28px;min-width:0}',
   // The projects: a name and two fixed columns of numbers, under the icons that say what they count.
-  '.dshc-pl{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}',
+  '.dshc-pl{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:60px;max-height:calc(100vh - 72px);overflow-y:auto}',
   '.dshc-pl button{display:flex;flex:none;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;color:var(--dshc-p);text-align:left;cursor:pointer}',
   '.dshc-pl button:hover{background:var(--dshc-l1)}.dshc-pl button[aria-current]{background:var(--dshc-l2);font-weight:500}.dshc-pl .dshc-trunc,.dshc-pmi .dshc-trunc{flex:1}',
   '.dshc-plh{display:flex;justify-content:flex-end;padding:0 8px 2px}',
@@ -1854,6 +1856,7 @@ const HQ_CSS = [
   '.dshc-rf-note{margin-top:6px;font-size:var(--dsh-content-font-size-secondary,13px);line-height:20px;color:var(--dsw-alias-label-secondary)}',
   '.dshc-rf-more{display:flex;align-items:center;gap:4px;margin:8px 0 0 -3px;padding:0;border:0;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer}',
   '.dshc-rf-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:12px;line-height:18px}.dshc-rf-dl dt{color:var(--dsw-alias-label-secondary)}.dshc-rf-dl dd{margin:0}',
+  '@media (max-height:480px){.dshc-pl{top:12px;max-height:calc(100vh - 24px)}}',
   '@container dshc-hq (max-width:720px){.dshc-hqgrid{display:block;padding:0 12px 24px}.dshc-pl{display:none}.dshc-plm{display:block}}',
 ].join('\n')
 
@@ -2056,7 +2059,7 @@ function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, rules }) 
     }).filter(Boolean)
     return h('div', { className: 'dshc-hq', 'data-updates-page': '' }, h('div', { className: 'dshc-hqin' },
       h('h1', null, 'HQ'),
-      h('div', { className: 'dshc-hqbar' },
+      h('div', { className: 'dshc-hqbar dshc-sticky' },
         h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'HQ' }, tabButton('updates', mail(), 'Updates', all.up, upWords(all), all.asks), tabButton('inbox', tray(), 'Inbox', all.ideas, inWords(all))),
         h(Toggle, { label: 'All sessions unattended', checked: Boolean(data.unattendedAll), title: data.unattendedAll ? 'On: the agents\' news and questions come here' : 'For when you are not following the chats: every agent puts news and questions here',
           onChange: (on) => (on && host('Modal') && host('Button') ? setAsking(true) : turn(on)) })),
@@ -2178,6 +2181,10 @@ const CSS = [
   TOKENS,
   '[data-dsh-cockpit-board]{box-sizing:border-box;height:100%;overflow:auto;color:var(--dshc-p);font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}',
   '[data-dsh-cockpit-board] *{box-sizing:border-box}',
+  // The top stays while the rest scrolls: over the cards and their light, and, as the board is a layer of its own, under DSH's
+  // menus. What is scrolled to or focused stops below it. In a very low window it scrolls along, as it would take most of it.
+  '[data-dsh-cockpit-board]{isolation:isolate;scroll-padding-top:100px}.dshc-sticky{position:sticky;top:0;z-index:3;background:var(--dshc-l0);border-bottom:1px solid var(--dshc-border)}.dshc-sticky *{scroll-margin-top:-100px}',
+  '@media (max-height:480px){[data-dsh-cockpit-board]{scroll-padding-top:0}.dshc-sticky{position:static}}',
   '.dshc-mono{font-family:' + MONO + ';font-variant-ligatures:none}',
   '.dshc-trunc{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.dshc-wrap{display:block;min-width:0;overflow-wrap:anywhere}',
@@ -2421,7 +2428,7 @@ const CSS = [
   '.dshc-ibnote[data-kind=busy]{color:var(--dshc-err)}',
   '.dshc-strip .dshc-inb{flex:none;padding:0;border:0;background:none;font:inherit;color:var(--dshc-s);cursor:pointer}.dshc-strip .dshc-inb:hover{color:var(--dshc-p);text-decoration:underline}',
   // The line on top of Tasks and Updates: the info accent, as nothing in the Inbox waits for the user.
-  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:8px 12px 0;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
+  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:0 12px 8px;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
   '.dshc-inl span:nth-child(2){flex:1 1 auto;min-width:0}.dshc-inl svg{flex:none}',
   '.dshc-inl:hover{background:color-mix(in srgb,var(--dshc-info) 18%,transparent)}.dshc-inl:focus-visible{outline:2px solid var(--dshc-info);outline-offset:1px}',
   '.dshc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px;gap:6px}',
@@ -3502,8 +3509,9 @@ function BoardBody(props) {
   // Another session's ask on the same board is in HQ, not in this session's list.
   const openUpdate = (t) => { want(t.id); if (t.sessionId === sessionId) setTab('updates'); else if (openUpdates) openUpdates() }
   return h('div', { 'data-dsh-cockpit-board': '' },
-    h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
-    tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null,
+    h('div', { className: 'dshc-sticky', 'data-board-top': '' },
+      h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
+      tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null),
     tab === 'inbox' ? h(InboxBody, props)
       : tab === 'updates'
       ? h(UpdatesView, { ...updates, sessionId, now, openPage: openUpdates })

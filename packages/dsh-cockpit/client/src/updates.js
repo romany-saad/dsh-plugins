@@ -115,7 +115,7 @@ export function holdLight(el) {
 }
 
 export const UPDATES_CSS = [
-  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
+  '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
   '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}[data-updates-badge]{margin:0}',
@@ -479,7 +479,9 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     React.useEffect(() => {
       if (!wanted || wanted.id !== t.id || Date.now() - wanted.at > 5000 || !ref.current) return
       wanted = undefined
-      ref.current.scrollIntoView({ block: 'center' })
+      // One taller than the view opens at its title.
+      const view = ref.current.closest('[data-dsh-cockpit-board]')
+      ref.current.scrollIntoView({ block: view && ref.current.offsetHeight > view.clientHeight - 120 ? 'start' : 'center' })
       ref.current.focus({ preventScroll: true })
     })
     const button = (action, label, title) => h('button', { type: 'button', className: 'dshc-btn', disabled: busy, title, onClick: () => run({ action }) }, label)

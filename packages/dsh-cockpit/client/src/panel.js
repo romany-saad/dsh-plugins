@@ -73,6 +73,10 @@ const CSS = [
   TOKENS,
   '[data-dsh-cockpit-board]{box-sizing:border-box;height:100%;overflow:auto;color:var(--dshc-p);font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}',
   '[data-dsh-cockpit-board] *{box-sizing:border-box}',
+  // The top stays while the rest scrolls: over the cards and their light, and, as the board is a layer of its own, under DSH's
+  // menus. What is scrolled to or focused stops below it. In a very low window it scrolls along, as it would take most of it.
+  '[data-dsh-cockpit-board]{isolation:isolate;scroll-padding-top:100px}.dshc-sticky{position:sticky;top:0;z-index:3;background:var(--dshc-l0);border-bottom:1px solid var(--dshc-border)}.dshc-sticky *{scroll-margin-top:-100px}',
+  '@media (max-height:480px){[data-dsh-cockpit-board]{scroll-padding-top:0}.dshc-sticky{position:static}}',
   '.dshc-mono{font-family:' + MONO + ';font-variant-ligatures:none}',
   '.dshc-trunc{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.dshc-wrap{display:block;min-width:0;overflow-wrap:anywhere}',
@@ -316,7 +320,7 @@ const CSS = [
   '.dshc-ibnote[data-kind=busy]{color:var(--dshc-err)}',
   '.dshc-strip .dshc-inb{flex:none;padding:0;border:0;background:none;font:inherit;color:var(--dshc-s);cursor:pointer}.dshc-strip .dshc-inb:hover{color:var(--dshc-p);text-decoration:underline}',
   // The line on top of Tasks and Updates: the info accent, as nothing in the Inbox waits for the user.
-  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:8px 12px 0;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
+  '.dshc-inl{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:0 12px 8px;padding:6px 8px 6px 10px;border:0;border-radius:var(--dsw-radius-md,8px);background:color-mix(in srgb,var(--dshc-info) 12%,transparent);color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));font:inherit;font-weight:500;text-align:left;cursor:pointer}',
   '.dshc-inl span:nth-child(2){flex:1 1 auto;min-width:0}.dshc-inl svg{flex:none}',
   '.dshc-inl:hover{background:color-mix(in srgb,var(--dshc-info) 18%,transparent)}.dshc-inl:focus-visible{outline:2px solid var(--dshc-info);outline-offset:1px}',
   '.dshc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px;gap:6px}',
@@ -1397,8 +1401,9 @@ function BoardBody(props) {
   // Another session's ask on the same board is in HQ, not in this session's list.
   const openUpdate = (t) => { want(t.id); if (t.sessionId === sessionId) setTab('updates'); else if (openUpdates) openUpdates() }
   return h('div', { 'data-dsh-cockpit-board': '' },
-    h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
-    tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null,
+    h('div', { className: 'dshc-sticky', 'data-board-top': '' },
+      h(TopBar, { tab, setTab, data: updates.data, sessionId, act: updates.act, items }),
+      tab !== 'inbox' && items ? h(InboxLine, { items, open: () => setTab('inbox') }) : null),
     tab === 'inbox' ? h(InboxBody, props)
       : tab === 'updates'
       ? h(UpdatesView, { ...updates, sessionId, now, openPage: openUpdates })

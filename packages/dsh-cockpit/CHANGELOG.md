@@ -2,6 +2,7 @@
 
 ### Not released yet
 
+- **The top of the Board tab stays in view while you scroll:** Tasks, Updates and Inbox, the Unattended switch, and the line about your inbox. In HQ the tabs and the switch stay as well. In a very low window they scroll along, to leave room.
 - **The progress bar in Tasks is whole again.** In 0.6.0-rc.14 its segments and the words under it stood apart, and so did the count of steps that need you: they had taken the styles of two newer parts.
 
 ## 0.6.0-rc.14
