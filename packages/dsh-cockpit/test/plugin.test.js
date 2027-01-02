@@ -297,16 +297,20 @@ const assemble = async (ctx, sid, contexts) => {
   return ctx.waterfall('system-prompt/assemble', assembly, { scope: { id: sid } }, async () => assembly)
 }
 
-test('the context lists a duplicate PR, tells the agent to fix only what is wrong, and returns a string', async () => {
+test('the context lists an unknown dependency, not a shared PR, and returns a string', async () => {
   const { tools, c, fork } = await problemsHost()
   const e = exec('p-dup')
   await tools.get('board_open').execute({ key: 'p-dup-board' }, e)
   await tools.get('board_add').execute({ item: 'a', what: 'Parent', pr: '#62' }, e)
   await tools.get('board_add').execute({ item: 'b', what: 'Child', parent: 'a', pr: '#62' }, e)
+  assert.doesNotMatch(c.text({ scope: { id: 'p-dup' } }), /Board problems/)
+  await tools.get('board_add').execute({ item: 'c', what: 'Gone' }, e)
+  await tools.get('board_update').execute({ item: 'b', set: { dependsOn: ['c'] } }, e)
+  await tools.get('board_update').execute({ item: 'c', remove: true }, e)
   const text = c.text({ scope: { id: 'p-dup' } })
   assert.equal(typeof text, 'string', 'DSH reads it synchronously: never a Promise')
-  assert.match(text, /Board problems \(fix only what is actually wrong; if one looks intentional, leave it as it is\):/)
-  assert.match(text, /- Duplicate pr: #62 \(items a, b\)/)
+  assert.match(text, /Board problems \(fix what is actually wrong\):/)
+  assert.match(text, /- Unknown dependency: 'c' on b/)
   await fork.dispose()
 })
 
@@ -324,12 +328,14 @@ test('the list is capped at five problems, with "and N more"', async () => {
   const { tools, c, fork } = await problemsHost()
   const e = exec('p-many')
   await tools.get('board_open').execute({ key: 'p-many-board' }, e)
-  // Eight shared PR numbers: eight problems, more than the five the context shows.
-  for (let i = 0; i < 16; i++) await tools.get('board_add').execute({ item: 'y' + i, what: 'Y' + i, pr: '#' + (100 + Math.floor(i / 2)) }, e)
+  // Eight steps whose parent is gone: eight problems, more than the five the context shows.
+  await tools.get('board_add').execute({ item: 'p', what: 'Parent' }, e)
+  for (let i = 0; i < 8; i++) await tools.get('board_add').execute({ item: 'y' + i, what: 'Y' + i, parent: 'p' }, e)
+  await tools.get('board_update').execute({ item: 'p', remove: true }, e)
   const text = c.text({ scope: { id: 'p-many' } })
   const lines = text.split('\n').filter((l) => l.startsWith('- '))
   assert.ok(lines.length <= 6, lines.join('|'))
-  assert.match(text, /- and \d+ more: read the board/)
+  assert.match(text, /- and 3 more: read the board/)
   await fork.dispose()
 })
 
@@ -343,16 +349,14 @@ test('a mistake made outside the session shows on the next assembly', async () =
   const file = process.env.DSH_HOME + '/data/dsh-cockpit/boards/p-out-board.json'
   const { readFile, writeFile } = await import('node:fs/promises')
   const board = JSON.parse(await readFile(file, 'utf8'))
-  board.tasks.find((t) => t.item === 'b').pr = '#7'
+  board.tasks.find((t) => t.item === 'b').parent = 'x'
   await writeFile(file, JSON.stringify(board))
   const out = await assemble(ctx, 'p-out')
   const entry = out.contexts.find((x) => x.name === 'rs-dsh:cockpit-context')
-  assert.match(entry.text, /Duplicate pr: #7 \(items a, b\)/)
+  assert.match(entry.text, /Unknown parent: 'x' on b/)
   await fork.dispose()
 })
 
-test('the upkeep rule: fix only what is wrong, leave what looks intentional', () => {
-  const text = plugin.guidance()
-  assert.match(text, /fix only what is actually wrong/)
-  assert.match(text, /if a flagged case looks intentional, leave it as it is/)
+test('the upkeep rule: fix what is wrong', () => {
+  assert.match(plugin.guidance(), /lists board problems \(flags\), fix what is actually wrong/)
 })

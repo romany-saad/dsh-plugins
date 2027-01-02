@@ -16,7 +16,10 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, makeUpdates, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
+const { HQ_CSS, makeHq, parseRefine } = require('./hq.js')
+const REFINE_NODE = 'cockpit-refine-idea'
+const refineDefinition = messageCard(REFINE_NODE, parseRefine)
 const h = React.createElement
 
 /**
@@ -352,7 +355,9 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine } = updatesUi
+const { HqPage, HqBadge, RefineCard } = makeHq(React, { primitives, chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(14), trayIcon: () => trayIcon(), ui: updatesUi, rules: { boardConversations, isAsk, orderThreads, threadWaits } })
 
 function useStyle() {
   React.useEffect(() => {
@@ -364,7 +369,7 @@ function useStyle() {
       document.head.appendChild(el)
     }
     // A reloaded bundle replaces the rules of the one before it.
-    const css = CSS + '\n' + UPDATES_CSS
+    const css = CSS + '\n' + UPDATES_CSS + '\n' + HQ_CSS
     if (el.textContent !== css) el.textContent = css
   }, [])
 }
@@ -1345,18 +1350,22 @@ function useTitles(summaries) {
   return React.useMemo(() => Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s && s.title])), [summaries])
 }
 
-/** HQ, the left sidebar's page of every session's updates, and its icon. */
+/** HQ, the left sidebar's page of every board's updates and ideas, and its icon. */
 const UPDATES_PANEL = 'cockpit-updates'
 function UpdatesMain({ useSessions, openSession }) {
   useStyle()
   const now = useMinute()
   const sessions = typeof useSessions === 'function' ? useSessions((st) => st.byId) || NO_TITLES : NO_TITLES
   const titles = useTitles(sessions)
-  return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, sessions, openSession }))
+  return h('div', { 'data-dsh-cockpit-board': '' }, h(HqPage, { now, titles, sessions, openSession }))
 }
 function UpdateSignalNode({ node, openUpdates }) {
   useStyle()
   return h(SignalLine, { data: node.data, openUpdates })
+}
+function RefineNode({ node, openInbox }) {
+  useStyle()
+  return h(RefineCard, { data: node.data, openInbox })
 }
 function UpdateReplyNode({ node, openUpdates }) {
   useStyle()
@@ -1632,10 +1641,10 @@ function apply(ctx) {
   if (typeof ctx.inject === 'function') {
     // Replies sent from Updates draw as a card in the chat instead of the text the agent gets.
     ctx.inject(['uiConversation'], (chatCtx) => {
-      for (const [key, definition, View] of [[REPLY_NODE, replyDefinition, UpdateReplyNode], [SIGNAL_NODE, signalDefinition, UpdateSignalNode]]) {
+      for (const [key, definition, View] of [[REPLY_NODE, replyDefinition, UpdateReplyNode], [SIGNAL_NODE, signalDefinition, UpdateSignalNode], [REFINE_NODE, refineDefinition, RefineNode]]) {
         chatCtx.slots.inject('conversation.chat.node', () => chatCtx.slots.register({
           name: 'conversation.chat.node', key,
-          inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }) }),
+          inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }), openInbox: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'inbox' } }) }),
         }, View))
         chatCtx.uiConversation.events.register(definition)
       }
@@ -1670,7 +1679,7 @@ function apply(ctx) {
   // HQ: a left sidebar entry with its count, and the page it opens.
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: UPDATES_PANEL, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id) }) }, UpdatesMain))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: UPDATES_PANEL, order: 15, label: () => 'HQ' }, HqIcon))
-  ctx.slots.inject('sidebar.panellist.trailing', () => ctx.slots.register({ name: 'sidebar.panellist.trailing', id: UPDATES_PANEL }, UpdatesBadge))
+  ctx.slots.inject('sidebar.panellist.trailing', () => ctx.slots.register({ name: 'sidebar.panellist.trailing', id: UPDATES_PANEL }, HqBadge))
   // One card per board tool, keyed by its wire name.
   for (const key of TOOLS) {
     ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key }, BoardToolRow))

@@ -106,11 +106,10 @@ test('the D2 case: #885 and #886 parent each other, drawn in place under #883, c
   assert.match(rows[4], /^└─ 5 +next .*! blocked by 'release notes' \(not on the board\)$/)
 })
 
-test('two tasks sharing an issue or a pr are flagged, never refused', () => {
+test('tasks that share an issue or a pr are not flagged', () => {
   const { tree, flags, problems } = boardTree({ tasks: [t('3', 'done', 'a', { issue: '#885' }), t('7', 'next', 'b', { issue: '#885', pr: '#9' }), t('8', 'next', 'c', { pr: '#9' })] })
-  assert.deepEqual(flags.map((f) => [f.item, f.code]), [['3', 'duplicate_issue'], ['7', 'duplicate_issue'], ['7', 'duplicate_pr'], ['8', 'duplicate_pr']])
-  assert.deepEqual(problems.map((p) => p.text), ['Duplicate issue: #885 (items 3, 7)', 'Duplicate pr: #9 (items 7, 8)'])
-  assert.match(tree, /! duplicate issue #885 \(items 3, 7\)   ! duplicate pr #9 \(items 7, 8\)$/m)
+  assert.deepEqual([flags, problems], [[], []])
+  assert.doesNotMatch(tree, /!|Problems/)
 })
 
 test('only: draws the subset, its flags and its problems', () => {

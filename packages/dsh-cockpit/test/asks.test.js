@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
-import { boardAsks, holdLight, makeUpdates, parseReply, readView, threadWaits, withAgent } from '../client/src/updates.js'
+import { boardAsks, holdLight, parseReply, readView, threadWaits, withAgent } from '../client/src/updates.js'
 import * as plugin from '../index.js'
 import { createAsks } from '../lib/asks.js'
 import { createRelay, unreachableText } from '../lib/relay.js'
@@ -12,6 +12,7 @@ import { createStore } from '../lib/store.js'
 import { createBoardTools } from '../lib/tools.js'
 import { createUpdates, createUpdatesTool, updatesContext } from '../lib/updates.js'
 import { createHost, load } from './cordis-host.mjs'
+import { draw } from './draw.mjs'
 import { exec, tempHome } from './helpers.mjs'
 
 const ask = { action: 'post', title: 'Keep old links?', text: 'Saved links will break.', replies: ['Redirect', 'No, leave it'], suggested: 'Redirect', step: '1' }
@@ -23,7 +24,7 @@ async function rig(dataDir) {
   const updates = createUpdates({ dataDir })
   const store = createStore({ dataDir })
   const asks = createAsks({ updates, store })
-  const tools = createBoardTools({ store, asked: asks.asked, decided: updates.decided })
+  const tools = createBoardTools({ store, asked: asks.asked, named: asks.named, decided: updates.decided })
   const tool = createUpdatesTool(updates, asks)
   const { ctx } = createHost()
   const sent = []
@@ -219,6 +220,148 @@ test('after a restart what was with the agent is on the user\'s list again', asy
   assert.equal((await again.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))).step.decisions[0].answer, 'Redirect')
 })
 
+// ---- A settled ask opened again ----
+
+/** An ask on step 1, answered and settled: the step has the answer and is next. */
+async function settledAsk(status) {
+  const r = await rig()
+  await r.tool(ask, exec('a'))
+  await r.click({ action: 'reply', text: 'Ask for their phone number' })
+  r.takes(1)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok', ...(status ? { status } : {}) }, exec('a'))
+  r.state = async (item) => { const s = await r.step(item); return [s.status, s.waitingOn, (s.decisions ?? []).map((d) => d.answer)] }
+  assert.deepEqual(await r.state(), [status ?? 'next', undefined, ['Ask for their phone number']])
+  return r
+}
+
+test('Reopen: the step waits on the user again without the old answer, and settling keeps only the new one', async () => {
+  for (const status of ['next', 'now']) {
+    const r = await settledAsk(status)
+    await r.click({ action: 'reopen' })
+    assert.deepEqual(await r.state(), ['waiting', 'user', []])
+    assert.equal(threadWaits(r.updates.get('U1')), true)
+    assert.match((await r.updates.takeSignals('a'))[0].content[0].text, /reopened update U1 [^]*off step 1 until the thread is settled again, and the step waits on them/)
+    await r.click({ action: 'reply', text: 'Do not ask for the phone number' })
+    assert.deepEqual([withAgent(r.updates.get('U1')), ...await r.state()], [true, 'waiting', 'user', []], 'as for a first answer')
+    r.takes(2)
+    await r.tool({ action: 'resolve', id: 'U1', reason: 'ok', status: 'now' }, exec('a'))
+    assert.deepEqual(await r.state(), ['now', undefined, ['Do not ask for the phone number']])
+  }
+})
+
+test('a reply in a settled ask, or the agent\'s own without resolving, makes the step wait again; with resolve it does not', async () => {
+  const r = await settledAsk()
+  await r.click({ action: 'reply', text: 'No, leave it out' })
+  assert.deepEqual([withAgent(r.updates.get('U1')), ...await r.state()], [true, 'waiting', 'user', []])
+  assert.match(r.sent[1].text, /This is my message 2 there: [^]*others of mine that still hold, or \[\] for none\. Where my messages there differ, the latest one counts/)
+  assert.doesNotMatch(r.sent[0].text, /differ/)
+  assert.equal(parseReply(r.sent[1].text).text, 'No, leave it out', 'the chat card shows only the words')
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  const out = await r.tool({ action: 'reply', id: 'U1', text: 'E-mail instead?', replies: ['Yes'] }, exec('a'))
+  assert.deepEqual([out.step.status, ...await r.state()], ['waiting', 'waiting', 'user', []])
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'never mind' }, exec('a'))
+  await r.tool({ action: 'reply', id: 'U1', text: 'Done.', resolve: true }, exec('a'))
+  assert.deepEqual(await r.state(), ['next', undefined, ['No, leave it out']])
+})
+
+test('a step that is done or dropped stays so when its ask is opened again, and settling leaves it', async () => {
+  for (const status of ['done', 'dropped']) {
+    const r = await settledAsk(status)
+    await r.click({ action: 'reopen' })
+    assert.deepEqual(await r.state(), [status, undefined, []])
+    await r.click({ action: 'reply', text: 'Do not ask' })
+    r.takes(2)
+    await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+    assert.deepEqual(await r.state(), [status, undefined, ['Do not ask']])
+  }
+})
+
+test('what other threads put on the step stays; the step waits until all of its asks are settled', async () => {
+  const r = await settledAsk()
+  await r.tool({ ...ask, title: 'Colour?' }, exec('a'))
+  await r.click({ id: 'U2', action: 'reply', text: 'Blue' })
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U2', reason: 'ok' }, exec('a'))
+  await r.click({ action: 'reopen' })
+  await r.click({ id: 'U2', action: 'reopen' })
+  await r.click({ id: 'U2', action: 'reopen' })
+  assert.equal(r.updates.get('U2').signal, 'reopened', 'a second click does not take the signal back')
+  assert.deepEqual(await r.state(), ['waiting', 'user', []])
+  await r.click({ id: 'U2', action: 'close' })
+  assert.deepEqual(await r.state(), ['waiting', 'user', ['Blue']])
+  await r.click({ action: 'close' })
+  assert.deepEqual(await r.state(), ['next', undefined, ['Blue', 'Ask for their phone number']])
+})
+
+test('a board changed meanwhile by another session is changed as it is now', async () => {
+  const r = await settledAsk()
+  await r.tools.board_open({ key: 'shop' }, exec('b'))
+  await r.tools.board_add({ what: 'Another' }, exec('b'))
+  await Promise.all([r.tools.board_update({ item: '1', set: { nextAction: 'Ship' } }, exec('b')), r.click({ action: 'reopen' }), r.tools.board_update({ item: '2', set: { status: 'now' } }, exec('b'))])
+  assert.deepEqual([...await r.state(), (await r.step()).nextAction, (await r.store.read('shop')).tasks.length], ['waiting', 'user', [], 'Ship', 2])
+  // A reply that comes while the agent settles the ask opens it again.
+  await Promise.all([r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a')), r.click({ action: 'reply', text: 'Wait' })])
+  assert.deepEqual([r.updates.get('U1').state, ...await r.state()], ['open', 'waiting', 'user', []])
+  await r.tools.board_update({ item: '1', set: { status: 'done', waitingOn: null } }, exec('b'))
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  assert.deepEqual(await r.state(), ['done', undefined, ['Wait']])
+})
+
+test('the step was removed: the thread opens alone, its id goes to no other step, and put back it waits', async () => {
+  const r = await settledAsk()
+  const { previous } = await r.tools.board_update({ item: '1', remove: true }, exec('a'))
+  await r.click({ action: 'reopen' })
+  assert.equal(threadWaits(r.updates.get('U1')), true)
+  assert.equal((await r.tools.board_add({ what: 'New' }, exec('a'))).task.item, '2')
+  await r.tools.board_add(previous[0], exec('a'))
+  assert.deepEqual(await r.state(), ['waiting', 'user', []])
+  await r.click({ action: 'reply', text: 'Do not ask' })
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  assert.deepEqual(await r.state(), ['next', undefined, ['Do not ask']])
+})
+
+test('after a restart a reopened ask still holds its step, also one an older version opened again', async () => {
+  const r = await settledAsk()
+  const old = await readFile(r.store.file('shop'), 'utf8')
+  await r.click({ action: 'reply', text: 'Do not ask' })
+  let again = await rig(r.dataDir)
+  assert.deepEqual([threadWaits(again.updates.get('U1')), (await again.step()).status, (await again.step()).decisions], [true, 'waiting', undefined])
+  // 0.6.0-rc.12 left the step as it was.
+  await writeFile(r.store.file('shop'), old)
+  again = await rig(r.dataDir)
+  await again.click({ action: 'reply', text: 'Really not' })
+  assert.deepEqual([(await again.step()).status, (await again.step()).decisions], ['waiting', undefined])
+  again.takes(1)
+  await again.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  assert.deepEqual((await again.step()).decisions.map((d) => d.answer), ['Really not'])
+})
+
+test('a reply in a settled ask that does not reach the agent leaves the thread and the step as they were', async () => {
+  const r = await settledAsk('now')
+  const was = await r.state()
+  r.send = async () => { throw Object.assign(new Error('archived'), { code: 'session/archived' }) }
+  assert.equal((await r.click({ action: 'reply', text: 'Do not ask' })).status, 502)
+  assert.deepEqual([r.updates.get('U1').state, ...await r.state()], ['resolved', ...was])
+  // Moved on while the message was under way: it stays where it was put.
+  r.send = async () => { await r.tools.board_update({ item: '1', set: { status: 'done', waitingOn: null } }, exec('b')); throw new Error('gone') }
+  await r.tools.board_open({ key: 'shop' }, exec('b'))
+  await r.click({ action: 'reply', text: 'Do not ask' })
+  assert.deepEqual(await r.state(), ['done', undefined, was[2]])
+})
+
+test('a board that cannot be read: a settled ask stays settled, an open one still takes the answer', async () => {
+  const r = await settledAsk()
+  await r.tool({ ...ask, title: 'Colour?' }, exec('a'))
+  await writeFile(r.store.file('shop'), 'not json')
+  assert.equal((await r.click({ action: 'reopen' })).status, 400)
+  assert.equal(r.updates.get('U1').state, 'resolved')
+  assert.equal((await r.click({ id: 'U2', action: 'reply', text: 'Blue' })).status, 200)
+  assert.equal(withAgent(r.updates.get('U2')), true)
+})
+
 test('a session that cannot be reached: the thread stays with the user, says why, and Close anyway closes it', async () => {
   const r = await rig()
   await r.tool(ask, exec('a'))
@@ -307,19 +450,6 @@ test('the context: decisions on the steps in progress and next, and steps waitin
 
 // ---- What the user sees ----
 
-/** The Updates list as elements, components expanded, without a browser. */
-function draw(data, name = 'UpdatesView', props = {}) {
-  const React = { createElement: (type, p, ...children) => ({ type, props: p || {}, children }), useState: (v) => [v, () => {}], useRef: () => ({}), useEffect: () => {} }
-  const StateDot = ({ state }) => ({ type: 'dot', props: { state }, children: [] })
-  const CommandBox = ({ command }) => ({ type: 'code', props: { command }, children: [command] })
-  const ui = makeUpdates(React, { primitives: () => ({ StateDot }), whenText: () => '', chevIcon: () => null, warnIcon: () => null, CommandBox })
-  const out = []
-  const walk = (n) => { if (n === null || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(walk); if (typeof n.type === 'function') return walk(n.type(n.props)); out.push(n); n.children.forEach(walk) }
-  const text = (n) => (n === null || n === undefined || n === false ? '' : Array.isArray(n) ? n.map(text).join('') : typeof n !== 'object' ? String(n) : typeof n.type === 'function' ? text(n.type(n.props)) : text(n.children))
-  walk(ui[name]({ data, sessionId: 'a', now: 0, act: async () => {}, ...props }))
-  const card = (id) => { const from = out.findIndex((n) => n.props['data-update'] === id); const all = []; const inner = (n) => { if (n === null || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(inner); if (typeof n.type === 'function') return inner(n.type(n.props)); all.push(n); n.children.forEach(inner) }; inner(out[from]); return { all, buttons: all.filter((n) => n.type === 'button').map(text), text: text(out[from]) } }
-  return { out, card, text: out.length ? text(out[0]) : '' }
-}
 const t = (id, more) => ({ id, sessionId: 'a', title: 'T' + id, state: 'open', updatedAt: '2026-01-01', messages: [{ from: 'agent', text: 'x' }], ...more })
 
 test('the list: an ask has Resolve and its command, news has Got it, an answered one a spinner and no buttons of its own', () => {
@@ -346,7 +476,8 @@ test('answering or resolving moves no card and no board group; only a new update
   const at = (n) => '2026-01-01T00:00:0' + n
   const threads = [t('U1', { board: 'x' }), t('U2', { board: 'y' }), t('U3', { board: 'x' }), t('U10', { board: 'z' }), t('U11', { fyi: true, board: 'y' })].map((x) => ({ ...x, updatedAt: at(1) }))
   const view = (list, hq = true) => {
-    const { out } = draw({ handover: true, threads: list, boardSessions: {} }, 'UpdatesView', hq ? { sessionId: undefined, titles: {}, sessions: {} } : {})
+    const boards = ['z', 'x', 'y'].map((key) => ({ key, project: 'p', items: [], sessions: [] }))
+    const { out } = draw({ handover: true, threads: list, boardSessions: {}, hq: { projects: [{ id: 'p', name: 'p' }], boards, waiting: [] } }, hq ? 'HqPage' : 'UpdatesView')
     return [out.filter((n) => 'data-update' in n.props).map((n) => n.props['data-update']), out.filter((n) => 'data-board' in n.props).map((n) => n.props['data-board'])]
   }
   assert.deepEqual(view(threads), [['U10', 'U3', 'U1', 'U2', 'U11'], ['z', 'x', 'y']])
@@ -364,8 +495,9 @@ test('answering or resolving moves no card and no board group; only a new update
 
 test('a card with the agent is counted nowhere as waiting for the user', () => {
   const data = { handover: true, boardSessions: {}, threads: [t('U1', { board: 'x' }), t('U2', { board: 'x', pending: { id: 'm' } }), t('U3', { board: 'y', pending: { id: 'n' } })] }
-  const { out, text } = draw(data, 'UpdatesView', { sessionId: undefined, titles: {}, sessions: {} })
-  assert.deepEqual(out.filter((n) => n.type === 'h2').map((n) => n.children.at(-1).children[0]), ['', 1], 'y has none, x has one')
+  const inHq = { ...data, hq: { projects: [{ id: 'p', name: 'p' }], boards: ['x', 'y'].map((key) => ({ key, project: 'p', items: [], sessions: [] })), waiting: [] } }
+  const { out, text } = draw(inHq, 'HqPage')
+  assert.deepEqual(out.filter((n) => 'data-open-updates' in n.props).map((n) => n.children[0]), [1, 1], 'the project and x; y has none')
   assert.doesNotMatch(text, /Nothing needs you/)
   assert.match(draw(data, 'TopBar', { tab: 'tasks' }).text, /^TasksUpdates1Inbox/)
   assert.equal(draw(data, 'UpdatesStrip').text, 'Needs you: TU1Updates ›')
@@ -398,6 +530,21 @@ test('the light stays where it is on the edge when its card changes size', () =>
       }
     }
   } finally { globalThis.ResizeObserver = before }
+})
+
+test('a count of updates is orange only when one of them asks for something, and says so in words', () => {
+  const news = (id, more) => t(id, { fyi: true, board: 'x', ...more })
+  const hq = { projects: [{ id: 'p', name: 'p' }], boards: [{ key: 'x', project: 'p', items: [], sessions: [] }], waiting: [] }
+  const counts = (threads, name, props) => draw({ handover: true, boardSessions: {}, threads, hq }, name, props).out.filter((n) => 'data-open-updates' in n.props).map((n) => [n.children[0], n.props.className, n.props.title])
+  const everywhere = (threads) => [counts(threads, 'TopBar', { tab: 'tasks' }), counts(threads, 'HqPage'), counts(threads, 'HqBadge')]
+  const cases = [
+    [[news('U1'), news('U2')], [2, 'dshc-n dshc-nq', '2 open, only news']],
+    [[news('U1'), t('U2', { board: 'x' })], [2, 'dshc-n', '2 open, 1 needs you']],
+    [[t('U1', { board: 'x' }), t('U2', { board: 'x' })], [2, 'dshc-n', '2 open, 2 need you']],
+    [[news('U1'), t('U2', { board: 'x', pending: { id: 'm' } })], [1, 'dshc-n dshc-nq', '1 open, only news']],
+  ]
+  for (const [threads, want] of cases) assert.deepEqual(everywhere(threads), [[want], [want, want], [want]], want[2])
+  assert.deepEqual(everywhere([t('U2', { board: 'x', pending: { id: 'm' } })]), [[], [], []])
 })
 
 test('the tabs: Updates counts in orange, Inbox its open items in grey', () => {

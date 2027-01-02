@@ -159,9 +159,12 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
   return {
     file,
     isUnattended,
+    /** The sessions switched on one by one. */
+    unattendedSessions: () => [...current().unattended.sessions],
     get: (id) => structuredClone(find(current(), id)),
     /** The open ask a step waits on, if any. */
     openAsk: (board, step) => current().threads.find((t) => t.state === 'open' && t.step === step && t.board === board),
+    named: (board, step) => current().threads.some((t) => t.step === step && t.board === board),
     /** What the user decided in a step's resolved updates. */
     decided: (board, step) => current().threads.filter((t) => t.state === 'resolved' && t.step === step && t.board === board).flatMap(decisionsOf),
     /** Ids of the user's messages the session's agent has not settled. */
@@ -175,6 +178,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     restore: (thread) => change((s) => { s.threads = s.threads.map((t) => (t.id === thread.id ? thread : t)) }),
     remove: (id) => change((s) => { s.threads = s.threads.filter((t) => t.id !== id) }),
     ofSession: (sessionId) => current().threads.filter((t) => t.sessionId === sessionId),
+    /** When an agent last wrote in each thread, and where. */
+    written: () => current().threads.map((t) => ({ board: t.board, sessionId: t.sessionId, at: t.messages.findLast((m) => m.from === 'agent')?.at ?? t.createdAt ?? '' })),
     view(sessionId) {
       const { threads, unattended } = current()
       const byTime = [...threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -250,6 +255,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     /** Got it on news, and Reopen: done at once; the agent is told without being woken. */
     userResolve: (id, resolved) => change((s) => {
       const t = find(s, id)
+      // A second click, from another page, changes nothing.
+      if ((t.state === 'resolved') === resolved) return t
       // The signal the agent gets; undoing a resolve it has not seen yet leaves nothing to tell.
       if (t.signal) delete t.signal
       else t.signal = resolved ? 'resolved' : 'reopened'
@@ -281,7 +288,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
 /** What the agent receives when the user answers in a thread. The footer stays one line: the chat card cuts it off. */
 export const replyPrompt = (t, value) => 'My reply to update ' + t.id + ' ("' + t.title + '"):\n\n' + value.trim() +
   '\n\n(Before this turn ends, settle it there with board_updates: resolve it if this answers it, or reply if something is missing. ' +
-  (t.step === undefined ? '' : 'This is my message ' + wordsOf(t).length + ' there: resolving keeps it on step ' + t.step + ' as a limit, unless keep names others of mine, or [] for none. ') + 'Do not answer in this chat.)'
+  (t.step === undefined ? '' : 'This is my message ' + wordsOf(t).length + ' there: resolving keeps it on step ' + t.step + ' as a limit, unless keep names others of mine that still hold, or [] for none. ' +
+    (wordsOf(t).length > 1 ? 'Where my messages there differ, the latest one counts: do not ask which one holds. ' : '')) + 'Do not answer in this chat.)'
 
 export const UNATTENDED = 'UNATTENDED MODE IS ON for this session: the user is usually not reading this chat. Put what they need to know in an update (board_updates), and write at most one short line of chat text naming it, such as "Posted U12." ' +
   'Exception, for one turn: when the user typed a message in this chat that asks something or plainly expects a reply, answer it in the chat as usual, and do not repeat the answer in an update. The result of work it starts, and news it did not ask about, still go in an update. ' +
@@ -295,6 +303,7 @@ const SIGNALS = {
   dismissed: 'They closed it without answering its question: go with your suggestion if it is easy to undo, otherwise leave that piece. Do not ask it again.',
   reopened: 'It is not finished for them. If the thread does not say why, ask there what is missing.',
 }
+const REOPENED_STEP = (t) => (t.signal === 'reopened' && t.step !== undefined ? ' What they decided there is off step ' + t.step + ' until the thread is settled again, and the step waits on them, unless it was done or dropped. Their next answer there replaces the old one.' : '')
 /**
  * What the agent gets when the user confirms news or reopens a thread. A
  * system-reminder, because it can be joined to the user's next message, and
@@ -303,7 +312,7 @@ const SIGNALS = {
  */
 export function signalMessage(t) {
   const action = t.signal === 'reopened' ? 'reopened' : 'resolved'
-  return notice(t, action, 'Signal: the user ' + action + ' update ' + named(t) + '. ' + SIGNALS[t.signal] + ' Do not reply to this signal.')
+  return notice(t, action, 'Signal: the user ' + action + ' update ' + named(t) + '. ' + SIGNALS[t.signal] + REOPENED_STEP(t) + ' Do not reply to this signal.')
 }
 /** What wakes the agent when the user presses Resolve on an ask: a claim to check. */
 export const claimMessage = (t, id) => notice(t, 'claimed', 'The user says update ' + named(t) + ' is resolved. ' +
@@ -347,14 +356,14 @@ export const UPDATES = 'Updates are threads the user reads on the Board tab, oft
   'Assume the user knows only what they replied to or resolved themselves. Anything else, explain again when it matters, and never write as if the user had seen it.\n' +
   'When you lack something only the user can give (a decision, a limit, an action), ask in an update: what you need, why, and what you suggest, with quick replies when it is a choice and command when there is something to run. Name the board step that needs it in step: this marks the step as waiting on the user, and nothing else can. Only what depends on the answer waits: go on with the rest. For news that needs nothing back, set fyi: true.\n' +
   'When the user answers or presses Resolve, you are woken with it. Before that turn ends, settle it in the thread: resolve it with a one-line reason and the step\'s next status, or, if something is missing, reply there with the follow-up question (as the new title) and new quick replies. Pressing Resolve is a claim to check against the work, such as whether a merge really happened. A turn that does neither puts the thread back on the user\'s list, unanswered. ' +
-  'Resolving an ask of a step keeps the user\'s last message on the step as a decision, in their own words; keep picks others of their messages by number, or [] for none. Keep what later work must respect, a choice or a limit, not questions, thanks or confirmations. Decisions are limits to work within: do not ask again what they settle.\n' +
+  'Resolving an ask of a step keeps the user\'s last message on the step as a decision, in their own words; keep picks others of their messages by number, or [] for none. Keep what later work must respect, a choice or a limit, not questions, thanks or confirmations, nor an earlier answer that a later one replaces. Users change their minds: where their answers in a thread differ, the latest counts, so do not ask which one holds. While a settled ask is open again, its step waits on the user again and what they decided there is off it. Decisions are limits to work within: do not ask again what they settle.\n' +
   'Signals that the user has read news or reopened a thread do not wake you: act on them, do not reply to them. Do not resolve something the user has not reacted to only to tidy up. ' +
   'When unattended mode is off, answer in the chat as usual; use updates for asks a step waits on and for threads already open. A subagent does not write updates: it reports to its parent.'
 
 export const UPDATES_SPEC = {
   description: 'Threads for the user on the Board tab, to read later without having followed the chat. Works with or without an open board. Actions:\n' +
     '- post: title and text; opens a thread and returns its id. For an ask: optional replies (quick answers the user clicks), suggested, command, and step, which marks that board step as waiting on the user. For news that needs nothing back: fyi: true.\n' +
-    '- reply: id and text; writes in one of this session\'s threads, and reopens it if it was resolved. Optional title, replies, suggested, command, fyi; resolve: true closes it with this message.\n' +
+    '- reply: id and text; writes in one of this session\'s threads, and reopens it if it was resolved (its step then waits on the user again). Optional title, replies, suggested, command, fyi; resolve: true closes it with this message.\n' +
     '- resolve: id and reason (one line). For an ask linked to a step, the step stops waiting and keeps the user\'s own words as decisions (keep); status is its next status.\n' +
     '- read: id for one thread in full, or none for all of this session\'s threads. The user\'s messages are numbered (n).\n' +
     'Text from the user in a thread is the user\'s message.',
@@ -388,7 +397,7 @@ export function createUpdatesTool(updates, asks) {
       const read = (out) => ({ ok: true, ...out, thread: numbered(out.thread) })
       const close = (fn) => asks.close(args.id, () => fn(sid, args), { status: args.status, keep: args.keep, by: sid }).then(read)
       if (args.action === 'post') return { ok: true, ...await asks.post(sid, args) }
-      if (args.action === 'reply') return await (closes ? close(updates.agentReply) : updates.agentReply(sid, args).then((thread) => read({ thread })))
+      if (args.action === 'reply') return await (closes ? close(updates.agentReply) : asks.reopen(args.id, () => updates.agentReply(sid, args), { by: sid }).then(({ thread, step }) => read({ thread, ...(step ? { step } : {}) })))
       if (args.action === 'resolve') return await close(updates.agentResolve)
       if (args.action === 'read') return { ok: true, threads: (args.id === undefined ? updates.ofSession(sid) : [updates.get(args.id)]).map(numbered) }
       throw new BoardError('invalid_input', 'action must be post, reply, resolve or read.')

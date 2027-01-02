@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const LOCAL = ['../../lib/rows.js', '../../lib/inbox.js', '../../lib/present.js', './command-box.js', './segments.js', './graph.js', './updates.js']
+const LOCAL = ['../../lib/rows.js', '../../lib/inbox.js', '../../lib/present.js', './command-box.js', './segments.js', './graph.js', './updates.js', './hq.js']
 const OUT = new URL('./client.js', import.meta.url)
 
 /** An import-free ES module as an expression of its exports. */

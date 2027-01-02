@@ -6,7 +6,7 @@
 export const INBOX_STATES = ['open', 'refined', 'dropped']
 
 /** Every inbox item field, in the order the file stores them. */
-export const INBOX_FIELDS = ['id', 'text', 'state', 'source', 'note', 'refinedInto', 'refinedWith', 'addedAt', 'updatedAt', 'clearedAt']
+export const INBOX_FIELDS = ['id', 'text', 'state', 'source', 'sessionId', 'note', 'refinedInto', 'refinedWith', 'addedAt', 'updatedAt', 'clearedAt']
 
 /** The board's inbox; a board without one, or a hand-written one that is not a list, has none. */
 export const inboxOf = (board) => (Array.isArray(board?.inbox) ? board.inbox.filter((i) => i && typeof i === 'object' && typeof i.id === 'string') : [])
