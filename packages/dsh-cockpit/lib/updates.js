@@ -365,7 +365,7 @@ export const claimMessage = (t, id) => notice(t, 'claimed', 'The user says updat
 export function runMessage(t, id, output, cut) {
   const r = t.run
   const message = notice(t, 'ran', 'The user ran the command of update ' + named(t) + ' from the card. It ' + runWords(r) + '.\nThe command, in ' + quoted(r.cwd) + ':\n' + quoted(r.command) + '\n' +
-    (r.state === 'worked' ? 'Check that it really did what was intended, then settle the update' : r.state === 'lost' ? 'It may have finished, have stopped half way or still be running: check what it changed, then settle the update'
+    (r.state === 'worked' ? 'Check that it really did what was intended, then settle the update' : r.state === 'lost' ? 'It may have finished, have stopped half way or still be running, which your shell may not see: check what it changed, and do not say that it is over unless you know, then settle the update'
       : r.state === 'failed' ? 'Check what it changed before it failed, then settle the update' : 'It may have done a part: check what it changed, then settle the update') +
     ' with board_updates before this turn ends: resolve it with a one-line reason, or reply in it with what is missing, with a command again if they should run one. Do not answer in this chat.' +
     (sendsOutput(r) ? '' : ' You did not ask for its output' + (r.state === 'lost' ? ', and it is not kept.' : '; the user sees it.')), id)

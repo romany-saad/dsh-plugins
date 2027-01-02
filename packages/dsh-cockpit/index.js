@@ -118,7 +118,8 @@ export function apply(ctx, rawConfig) {
   const hand = updates && createHand({ asks, deliver })
   const runs = updates && createRuns({
     updates, dataDir, warn,
-    log: (message) => ctx.logger?.info?.('dsh-cockpit: ' + message),
+    // A record of what ran. DSH shows a plugin's own log lines only while it starts, so this goes to the output of the DSH process.
+    log: (message) => console.info('dsh-cockpit: ' + new Date().toISOString() + ' ' + message),
     subprocess: () => ctx.get('subprocess'),
     // Where the agent worked when it posted the command, or its session; once that is gone, the board's project.
     folder: async (t) => {
