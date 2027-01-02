@@ -1448,7 +1448,7 @@ const signalDefinition = {
   ...replyDefinition,
   kind: SIGNAL_NODE,
   match: (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === SIGNAL_NODE ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
-  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action, run: event.data.source.state, code: event.data.source.code }),
+  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action, ...(event.data.source.action === 'ran' ? { run: event.data.source.state, code: event.data.source.code } : {}) }),
   buildViewNode: (context) => {
     const node = replyDefinition.buildViewNode(context)
     return node && { ...node, kind: SIGNAL_NODE }
@@ -1504,7 +1504,7 @@ function runDetail(run) {
   return how + (run.ms === undefined || run.error ? '' : ' · ' + lasted(run.ms))
 }
 
-function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CommandBox, CopyButton, warnIcon }) {
+function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyButton, warnIcon }) {
   const h = React.createElement
   /** DSH's own spinner; the words beside it say what it means. */
   const spinner = (size = 12) => { const Dot = primitives() && primitives().StateDot; return Dot ? h(Dot, { state: 'ongoing', size }) : null }
@@ -2433,7 +2433,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, CopyButton, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CopyButton, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 const { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine } = updatesUi
 const { HqPage, HqBadge, RefineCard } = makeHq(React, { primitives, chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(14), trayIcon: () => trayIcon(), ui: updatesUi, rules: { boardConversations, isAsk, orderThreads, threadWaits } })
 

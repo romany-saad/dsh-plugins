@@ -29,7 +29,7 @@ const NEEDS_THE_USER = [
 ]
 // Controls but line breaks and tabs, and characters that hide or reorder text on the screen.
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/
-const BLANK = /<[A-Za-z][A-Za-z0-9 _-]*>|\bYOUR[_-][A-Z]/
+const BLANK = /(?<!<)<[A-Za-z](?:[A-Za-z0-9 _-]*[A-Za-z0-9])?>|\bYOUR[_-][A-Z]/
 
 /**
  * Why a command is only copied although the agent did not say so; undefined when it may run.
@@ -82,12 +82,14 @@ const shellOf = (path) => (/(?:^|\/)(?:bash|zsh)$/.test(path ?? '') ? path : 'ba
  * With more than one line it stops at the first that fails. What would wait for the user fails.
  */
 export function shellLine(command, mark) {
+  // An interactive shell ignores the signal that ends it, and would go on with the next command.
   return 'exec 2>&1 </dev/null\n' +
+    "trap 'exit 143' TERM\n" +
     'export TERM=dumb NO_COLOR=1 PAGER=cat GIT_PAGER=cat GH_PAGER=cat EDITOR=false VISUAL=false GIT_EDITOR=false GIT_SEQUENCE_EDITOR=false GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1 SSH_ASKPASS_REQUIRE=never\n' +
     "printf '%s\\n' '" + mark + "'\n" + (command.includes('\n') ? 'set -e\n' : '') + command
 }
 
-const running = (pid) => { try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } }
+const running = (pid) => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 /** What goes to the agent with a thread's command. */
 export const sendOf = (t) => ({ worked: t.output?.worked === true, failed: t.output?.failed === true })

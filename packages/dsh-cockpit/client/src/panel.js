@@ -355,7 +355,7 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, CopyButton, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CopyButton, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
 const { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine } = updatesUi
 const { HqPage, HqBadge, RefineCard } = makeHq(React, { primitives, chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(14), trayIcon: () => trayIcon(), ui: updatesUi, rules: { boardConversations, isAsk, orderThreads, threadWaits } })
 

@@ -216,7 +216,7 @@ export const signalDefinition = {
   ...replyDefinition,
   kind: SIGNAL_NODE,
   match: (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === SIGNAL_NODE ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
-  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action, run: event.data.source.state, code: event.data.source.code }),
+  start: (_context, { event }) => ({ seq: event.seq, time: event.time, id: event.data.source.update, title: event.data.source.title, action: event.data.source.action, ...(event.data.source.action === 'ran' ? { run: event.data.source.state, code: event.data.source.code } : {}) }),
   buildViewNode: (context) => {
     const node = replyDefinition.buildViewNode(context)
     return node && { ...node, kind: SIGNAL_NODE }
@@ -272,7 +272,7 @@ export function runDetail(run) {
   return how + (run.ms === undefined || run.error ? '' : ' · ' + lasted(run.ms))
 }
 
-export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CommandBox, CopyButton, warnIcon }) {
+export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, CopyButton, warnIcon }) {
   const h = React.createElement
   /** DSH's own spinner; the words beside it say what it means. */
   const spinner = (size = 12) => { const Dot = primitives() && primitives().StateDot; return Dot ? h(Dot, { state: 'ongoing', size }) : null }
