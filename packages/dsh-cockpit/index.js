@@ -78,6 +78,7 @@ export function apply(ctx, rawConfig) {
     updates, warn,
     agentOf: (id) => agents?.get(id),
     resolve: async (id) => {
+      if (workspaces?.archivedSessionIds?.includes(id)) throw Object.assign(new Error('archived'), { code: 'session/archived' })
       const found = await sessionController.resolveAgent(id)
       if (found.error) throw found.error
       return found.agent

@@ -8,7 +8,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { listBoards } from '../reader.js'
 import { driftConfigured, linkOptions } from './config.js'
-import { createHand } from './relay.js'
+import { createHand, unreachableText } from './relay.js'
 import { BoardError, boardFile, createStore, parseBoard } from './store.js'
 import { boardTree } from './tree.js'
 import { claimMessage, replyPrompt, waitsForUser } from './updates.js'
@@ -146,7 +146,15 @@ export function createUpdatesHandler({ updates, asks, deliver, hq, runs, binding
       else if (a.action === 'sendNow') {
         const t = updates.get(a.id)
         // Just taken, or sent from another page: the card shows it.
-        if (deliver?.queued?.(t) && !await deliver.sendNow(t)) return json(await view(a.sessionId))
+        if (deliver?.queued?.(t)) {
+          try {
+            await deliver.sendNow(t)
+          } catch (error) {
+            // Its conversation is gone or archived, and the queue with it.
+            await updates.giveBack([...(t.pending.also ?? []), t.pending.id])
+            failed = unreachableText(error)
+          }
+        }
       } else if (a.action === 'resolve' && !updates.get(a.id).fyi) {
         // A second click, from another page, changes nothing.
         if (waitsForUser(updates.get(a.id))) failed = await hand(a.id, (messageId) => updates.userClaim(a.id, messageId), claimMessage)

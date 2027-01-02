@@ -59,7 +59,7 @@ async function rig(dataDir, { loaded = true, queue } = {}) {
   let n = 0
   const load = () => { r.agent ??= createAgent(ctx, 'a', { queue }); return r.agent }
   const deliver = createRelay(ctx, { updates, agentOf: () => r.agent, warn: (m) => { throw new Error(m) },
-    resolve: async () => { if (!r.agent) { load(); ctx.emit('agent/created', { agent: r.agent }) } return r.agent },
+    resolve: async () => { if (r.gone) throw r.gone; if (!r.agent) { load(); ctx.emit('agent/created', { agent: r.agent }) } return r.agent },
     send: async ({ messageId, text, message }) => { load().followup(message ?? { id: 'dsh-' + (n += 1), role: 'user', content: [{ type: 'text', text }], source: { kind: 'user', rpcId: messageId } }) } })
   if (loaded) load()
   r.load = async () => { load(); ctx.emit('agent/created', { agent: r.agent }); await settle() }
@@ -221,6 +221,30 @@ test('a restart: what waited is still queued, what the agent had is the user\'s 
   const other = await rig(r.dataDir, { loaded: false, queue })
   await other.click('U2', { action: 'sendNow' })
   assert.deepEqual([await other.state('U2'), other.texts().map(replyWords)], ['with the agent', ['No']])
+})
+
+test('stopped between two messages of an update: the one the agent never read is still queued', async () => {
+  const r = await working()
+  await r.click('U1', { action: 'reply', text: 'Yes' })
+  await r.click('U1', { action: 'reply', text: 'Soon' })
+  const [, second] = r.agent.inbox.nextTurn
+  r.agent.inbox.remove(second.id)
+  r.agent.steer(second)
+  await settle()
+  r.agent.step()
+  await settle()
+  await r.agent.stop()
+  assert.equal(await r.state('U1'), 'queued, stopped')
+  assert.match((await r.tool({ action: 'resolve', id: 'U1', reason: 'x' }, exec('a'))).message, /have not read it yet/)
+})
+
+test('Send now for a conversation that is gone gives the update back and says why', async () => {
+  const r = await working()
+  await r.click('U1', { action: 'reply', text: 'Yes' })
+  const again = await rig(r.dataDir, { loaded: false })
+  again.gone = Object.assign(new Error('x'), { code: 'session/not-found' })
+  const out = await again.click('U1', { action: 'sendNow' })
+  assert.deepEqual([out.status, out.body.error, await again.state('U1')], [502, 'This conversation no longer exists, so its agent cannot be reached.', 'returned'])
 })
 
 test('an answer that wakes a stored session is not taken for a lost one', async () => {

@@ -127,13 +127,12 @@ export function createRelay(ctx, { updates, send, agentOf = () => undefined, res
       if (agent.status !== 'running') return found.length ? 'stopped' : undefined
       return found.some((f) => f.next) ? 'working' : undefined
     },
-    /** Send now: into the running turn, or start one. False when it is not in the queue any more. */
+    /** Send now: into the running turn, or start one. Nothing happens when it is not in the queue any more. */
     async sendNow(thread) {
       const agent = await resolve(thread.sessionId)
       const ids = updates.pendingOf(thread.sessionId).filter((id) => id === thread.pending?.id || thread.pending?.also?.includes(id))
       const found = ids.map((id) => waiting(agent, id)).filter((f) => f && (f.next || agent.status !== 'running'))
       for (const f of found) into(agent, f)
-      return found.length > 0
     },
   })
 }

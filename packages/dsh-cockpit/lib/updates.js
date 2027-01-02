@@ -169,6 +169,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     const left = waitingIds(t).filter((x) => x !== id)
     if (!left.length) { delete t.pending; return true }
     t.pending.id = left.pop()
+    if (taken.has(t.pending.id)) delete t.pending.queued
+    else t.pending.queued = true
     if (left.length) t.pending.also = left
     else delete t.pending.also
     return false

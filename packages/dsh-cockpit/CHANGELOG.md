@@ -1,11 +1,16 @@
 # Changelog
 
-### Not released yet
+## 0.6.0-rc.15
 
-- **Your answers no longer interrupt a working agent.** A reply, a quick reply, **Resolve** and the result of a command you ran now wait in DSH's queue and become the agent's next turn, in order. The update says **Queued**; **Send now** puts it into the running turn. An idle agent still starts at once.
-- **The queue above the message box and the update stay in step.** Edit, send or remove a message there, and the update follows. One that is removed is marked **Not sent** and the update waits for you again. This also happens when DSH restarts, as that empties its queue.
+Your answers no longer interrupt an agent that is working, and the progress bar in Tasks is whole again.
+
+- **The progress bar.** In 0.6.0-rc.14 its parts and the words under it stood apart, in Tasks and above the message box, and the count of steps that need you had a gap. They look as before again.
+- **Your answers wait their turn.** A reply, a quick reply, **Resolve** and the result of a command you ran go into DSH's queue while the agent works, and it takes them one by one when it has finished what it is doing. The update says **Queued**. Press **Send now** to put it into what the agent is doing right now. An agent that is not working still starts at once.
+- **The list of queued messages above the message box and the updates stay in step.** Edit, send or remove a message there, and the update follows. If you remove one, the agent does not get it: your words stay in the update, marked **Not sent**, and it waits for you again.
+- **A restart of DSH empties its queue.** An answer that was still waiting then shows **Not sent**, so give it again. **Stop** keeps the queue: it goes on with your next message, or with **Send now**.
 - **The top of the Board tab stays in view while you scroll:** Tasks, Updates and Inbox, the Unattended switch, and the line about your inbox. In HQ the tabs and the switch stay as well. In a very low window they scroll along, to leave room.
-- **The progress bar in Tasks is whole again.** In 0.6.0-rc.14 its segments and the words under it stood apart, and so did the count of steps that need you: they had taken the styles of two newer parts.
+
+Restart DSH after the update: reloading the page is not enough. You can go back to 0.6.0-rc.14: it reads the same files. An answer that is still queued then waits for you again, with "The agent stopped without answering this", and one marked **Not sent** shows as a normal reply without that mark.
 
 ## 0.6.0-rc.14
 
