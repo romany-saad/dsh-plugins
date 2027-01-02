@@ -25,6 +25,7 @@ import { SourceLoader, sourcePath } from './lib/source.js'
 import { derivedSessionId, errorText, hash } from './lib/util.js'
 import { introPrompt } from './lib/intro.js'
 import { registerAgentSurface } from './lib/agent.js'
+import { registerRunContext, waitingSessions } from './lib/updates.js'
 
 export const name = 'dsh-automations'
 export const inject = ['schedule', 'sessionController', 'sessionQuery', 'storageDomain', 'workspaceRegistry', 'llm', 'sessionProjections']
@@ -113,6 +114,21 @@ export function apply(ctx, config) {
     return d
   })
   const runsReady = openDomain(runsDomainSpec).then((d) => (runsDomain = d))
+  // The conversations of fresh runs, with their task's title; a task's own conversation is in declared.
+  const runTitles = new Map() // sessionId -> title
+  Promise.all([domainReady, runsReady]).then(([d, runs]) => {
+    if (!d || !runs) return
+    for (const [taskId, { sessions }] of runs.table('history').entries()) {
+      const title = d.table('tasks').get(taskId)?.declared?.title ?? taskId
+      for (const s of sessions) if (!runTitles.has(s.sessionId)) runTitles.set(s.sessionId, title)
+    }
+  }).catch(() => {})
+  registerRunContext(ctx, (sessionId) => {
+    if (runTitles.has(sessionId)) return { title: runTitles.get(sessionId), fresh: true }
+    const task = declared.get(sessionId)
+    // Nothing runs in the own conversation of a fresh task.
+    return task && task.session !== 'fresh' ? { title: task.title, fresh: false } : undefined
+  })
   domainReady.catch((error) => log.warn?.(`dsh-automations: state unavailable: ${errorText(error)}`))
   runsReady.catch((error) => log.warn?.(`dsh-automations: run queue unavailable: ${errorText(error)}`))
   ctx.effect(() => () => {
@@ -308,6 +324,7 @@ export function apply(ctx, config) {
     const record = runs?.get(runId)
     if (!record) return
     const { task, runSessionId } = record
+    runTitles.set(runSessionId, task.title)
     try {
       // 1. The run's Session (deterministic id: a retry finds the same one).
       const meta = await sessionExists(runSessionId)
@@ -342,12 +359,15 @@ export function apply(ctx, config) {
       const sessions = [{ runId, sessionId: runSessionId, occurrenceAt: record.occurrenceAt, startedAt: new Date().toISOString() },
         ...prev.filter((s) => s.runId !== runId)]
       const keep = Math.max(1, cfg.keepRunSessions)
-      await history.put(task.taskId, { v: STATE_VERSION, sessions: sessions.slice(0, keep) })
+      // Beyond the newest, a run stays while it works or has an update that waits: archived, it could not be answered.
+      const waiting = sessions.length > keep ? await waitingSessions() : new Set()
+      const stays = (s, n) => n < keep || !waiting || waiting.has(s.sessionId) || ctx.get('agents')?.get(s.sessionId)?.status === 'running'
+      const kept = sessions.filter(stays)
+      await history.put(task.taskId, { v: STATE_VERSION, sessions: kept })
       await runs.delete(runId)
       queued.delete(runId)
       log.info?.(`dsh-automations: ${task.taskId} run started in fresh session ${runSessionId}`)
-      for (const old of sessions.slice(keep)) {
-        if (ctx.agents?.get(old.sessionId)?.status === 'running') continue
+      for (const old of sessions.filter((s) => !kept.includes(s))) {
         await ctx.workspaceRegistry.archiveSession(old.sessionId)
           .catch((error) => log.warn?.(`dsh-automations: could not archive ${old.sessionId}: ${errorText(error)}`))
       }
@@ -442,6 +462,7 @@ export function apply(ctx, config) {
       if (previousSession && previousSession !== sessionId && state.scheduleId) {
         await deleteTask(ctx.schedule, state.scheduleId, previousSession)
         actions.push('moved to new session')
+        declared.delete(previousSession)
         state.scheduleId = undefined
       }
       // introduced: false asks for the welcome message once the task has synced.
@@ -686,6 +707,7 @@ export function apply(ctx, config) {
           await ctx.workspaceRegistry.archiveSession(state.sessionId, { stopActivity: true }).catch(() => {})
         }
         await table().delete(taskId)
+        declared.delete(state.sessionId)
         report.removed.push(taskId)
       } catch (error) {
         report.errors.push(`${taskId} (removal): ${errorText(error)}`)

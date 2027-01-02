@@ -86,9 +86,16 @@ function registries(ctx) {
   const tools = new Map()
   const sections = new Map()
   const skills = new Map()
+  const contexts = new Map()
   const registry = (name, method, map, key = 'name') => class extends Service {
     constructor(c) {
       super(c, name)
+    }
+    get(key) {
+      return map.get(key)
+    }
+    context(value) {
+      contexts.set(value.name, value)
     }
     [method](value) {
       return this.ctx.effect(() => {
@@ -100,7 +107,7 @@ function registries(ctx) {
   ctx.plugin(registry('tools', 'register', tools))
   ctx.plugin(registry('systemPrompt', 'section', sections))
   ctx.plugin(registry('skills', 'register', skills))
-  return { tools, sections, skills }
+  return { tools, sections, skills, contexts }
 }
 
 /** A Context with every service the plugin needs, and handles on their state. */

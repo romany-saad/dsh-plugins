@@ -1,5 +1,10 @@
 # Changelog
 
+### Not released yet
+
+- **Scheduled runs can tell you things and ask you.** With [dsh-cockpit](../dsh-cockpit) in the same profile, the agent of a scheduled run is now told to use Cockpit's updates: a question when you must decide or do something, news when there is a result worth knowing, and nothing when there is nothing new. Only the conversations of your tasks are told this. What a task's own prompt says about reporting still comes first. Without dsh-cockpit nothing changes.
+- **A run with a question stays open until it is settled.** With `session: fresh`, a conversation beyond the newest 10 is no longer archived while it has an update that waits for your answer. It is archived after a later run, once the update is settled. One that was still working at that moment is now archived later too; before, it stayed for good.
+
 ## 0.2.0-rc.4
 
 - **Works on DSH 0.3.0 as well as 0.2.2.** Tested with DSH 0.2.2-rc.5 and 0.3.0-rc.4. Before, DSH 0.3 refused to load it. It still needs DSH 0.2.2-rc.1 or later. `engines.dsh` is now `>=0.2.2-rc.1 <0.4.0-0`. You see no change: the screens are the same as before. Your task files and schedules are unchanged.

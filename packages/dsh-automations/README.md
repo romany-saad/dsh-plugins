@@ -121,11 +121,28 @@ If the files hold no tasks at all, the plugin refuses to delete every task, so a
 
 Each task runs in a conversation of its own, titled `⏱ <title>`. With `session: persistent`, every run is a new message in that same conversation, so the task remembers earlier runs. That suits a digest: "what's new since last time" works because the previous summary is right there.
 
-With `session: fresh`, every run starts a new conversation that holds only the task's prompt, titled `⏱ <title> · <date and time>`. The newest 10 run conversations are kept and older ones are archived. The task's own conversation stays, so the Automation tasks page still lists and edits it, but nothing runs in it.
+With `session: fresh`, every run starts a new conversation that holds only the task's prompt, titled `⏱ <title> · <date and time>`. Older run conversations are archived. The task's own conversation stays, so the Automation tasks page still lists and edits it, but nothing runs in it.
+
+The run conversations kept are the newest 10, and any older one that is still working or has an update in [Cockpit](#what-a-run-tells-you) that waits for your answer.
 
 **A welcome message.** When the plugin creates a task's conversation, it starts it with a two-sentence message to the model, which answers you in a few lines: the task's name, when it runs, where its runs appear, which file defines it, and a suggestion to pin the conversation. The message carries the task's title, schedule and file, and none of its prompt. The conversation then has a message of its own. Without one, DSH treats it as an empty conversation and gives it to the next new conversation you start in that folder, with the task's title. This costs one model call per new task. A `persistent` task's welcome uses the task's own model and permission; a `fresh` task's conversation never runs the task, so its welcome uses your default model. It is sent once. If DSH cannot accept the message, the sync still succeeds and the next sync tries again. If it accepts the message but the model call then fails (no API key or model configured, for example), the conversation shows a failed turn and the welcome is not sent again; configure a model before you add tasks, or set `intro: false`. Tasks that already existed are left alone.
 
 **Archiving.** A task's conversation is kept visible: if you archive it, the next sync restores it, as long as the task is enabled. To get rid of it, disable or delete the task. (Run conversations of a `fresh` task are not restored; the plugin archives them itself after the newest 10.)
+
+### What a run tells you
+
+Nobody reads a task's conversation while it runs. If [dsh-cockpit](https://github.com/romany-saad/dsh-plugins/tree/main/packages/dsh-cockpit) is installed in the same profile, a scheduled run uses its **Updates** list, which shows in HQ for all your tasks:
+
+- **You must decide or do something:** it posts a question. Your answer goes back to the run that asked.
+- **There is a result or a change worth knowing:** it posts news.
+- **Nothing new:** it posts nothing.
+
+There is nothing to set up. Only the conversations of your tasks get these instructions, not your other conversations, reminders or subagents. What the task's prompt says about reporting comes first, such as a Slack message or a file. So use the prompt to say what is worth telling you, for example *"tell me only when a check fails"*.
+
+- A `read-only` task can post updates too. If your answer asks for something it may not do, it should say so and not try.
+- With `session: fresh`, a run doesn't see the updates of earlier runs, so it may ask the same question again. Use `persistent` for a task that should follow up.
+- With `session: fresh`, a run whose question you leave open keeps its conversation in the list.
+- The model decides what is worth posting.
 
 ## Configure
 
