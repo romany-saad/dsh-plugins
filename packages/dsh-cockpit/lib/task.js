@@ -22,11 +22,13 @@ export const isClosed = (status) => CLOSED_STATUSES.includes(status)
 /**
  * The next integer item: the largest integer item plus one, else 1 (decision 15).
  * @param {{item: string}[]} tasks
+ * @param {(item: string) => boolean} [taken] ids not to give, such as a removed step's
  */
-export function nextItem(tasks) {
+export function nextItem(tasks, taken = () => false) {
   let max = 0
   for (const t of tasks) if (/^\d+$/.test(t.item)) max = Math.max(max, Number(t.item))
-  return String(max + 1)
+  do max += 1; while (taken(String(max)))
+  return String(max)
 }
 
 /** Copy a task with its fields in file order, dropping undefined ones. */

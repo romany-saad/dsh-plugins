@@ -87,32 +87,16 @@ export function treeOrder(tasks, { only } = {}) {
   return rows
 }
 
-/** Issue and pr values two or more tasks share: [{ field, value, items }]. */
-export function duplicateRefs(tasks) {
-  const out = []
-  for (const field of ['issue', 'pr']) {
-    const by = new Map()
-    for (const t of tasks) {
-      const v = text(t[field])
-      if (!v) continue
-      if (!by.has(v)) by.set(v, [])
-      by.get(v).push(String(t.item))
-    }
-    for (const [value, items] of by) if (items.length > 1) out.push({ field, value, items })
-  }
-  return out
-}
-
 /**
  * Flags, never refusals, in board order: unknown_parent, parent_loop (with
- * path, the loop's refs from the task back to it), unknown_dependency, and
- * duplicate_issue / duplicate_pr (with items).
- * @returns {{item: string, code: string, ref: string, path?: string[], items?: string[]}[]}
+ * path, the loop's refs from the task back to it) and unknown_dependency.
+ * Tasks that share an issue or a pr are no problem: design and build of one
+ * issue, or build and review of one pr, are often steps of their own.
+ * @returns {{item: string, code: string, ref: string, path?: string[]}[]}
  */
 export function boardFlags(tasks) {
   const byItem = new Map(tasks.map((t) => [t.item, t]))
   const inLoop = parentLoops(tasks)
-  const dups = duplicateRefs(tasks)
   const flags = []
   for (const t of tasks) {
     if (t.parent !== undefined && !byItem.has(t.parent)) flags.push({ item: t.item, code: 'unknown_parent', ref: t.parent })
@@ -122,7 +106,6 @@ export function boardFlags(tasks) {
       flags.push({ item: t.item, code: 'parent_loop', ref: t.parent, path })
     }
     for (const d of Array.isArray(t.dependsOn) ? t.dependsOn : []) if (!byItem.has(d)) flags.push({ item: t.item, code: 'unknown_dependency', ref: d })
-    for (const d of dups) if (d.items.includes(String(t.item))) flags.push({ item: t.item, code: 'duplicate_' + d.field, ref: d.value, items: d.items })
   }
   return flags
 }
@@ -132,12 +115,11 @@ export function flagText(f) {
   if (f.code === 'parent_loop') return 'parent loop: ' + (f.path ?? []).join(' → ')
   if (f.code === 'unknown_parent') return 'parent ' + f.ref + ' not on the board'
   if (f.code === 'unknown_dependency') return "blocked by '" + f.ref + "' (not on the board)"
-  if (f.code === 'duplicate_issue' || f.code === 'duplicate_pr') return 'duplicate ' + f.code.slice(10) + ' ' + f.ref + ' (items ' + f.items.join(', ') + ')'
   return f.code.replace(/_/g, ' ') + ' ' + f.ref
 }
 
 /**
- * The board's problems, one per loop, unknown reference and shared value:
+ * The board's problems, one per loop and unknown reference:
  * [{ item, items, text }]; item is the row to show, items every row involved.
  * "Parent loop: #885 ↔ #886", "Unknown dependency: 'release notes' on #887".
  * @param {object[]} tasks
@@ -158,7 +140,6 @@ export function problems(tasks, flags = boardFlags(tasks)) {
       out.push({ item: f.item, items, text: 'Parent loop: ' + loop })
     } else if (f.code === 'unknown_parent') out.push({ item: f.item, items: [f.item], text: "Unknown parent: '" + f.ref + "' on " + on })
     else if (f.code === 'unknown_dependency') out.push({ item: f.item, items: [f.item], text: "Unknown dependency: '" + f.ref + "' on " + on })
-    else if (f.items[0] === String(f.item)) out.push({ item: f.item, items: f.items, text: 'Duplicate ' + f.code.slice(10) + ': ' + f.ref + ' (items ' + f.items.join(', ') + ')' })
   }
   return out
 }

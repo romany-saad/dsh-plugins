@@ -22,10 +22,10 @@ The panel and the strips run no command and do not change the board. Your answer
 ## Install
 
 ```sh
-dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.12
+dsh plugin --profile <name> add @rs-dsh/dsh-cockpit@0.6.0-rc.13
 ```
 
-If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.12&path:packages/dsh-cockpit'`.
+If npm is not an option, install from git, pinned to the release tag: `dsh plugin --profile <name> add 'github:romany-saad/dsh-plugins#dsh-cockpit@0.6.0-rc.13&path:packages/dsh-cockpit'`.
 
 The Board tab, the strip and the chat cards need a profile with `@deepseek-ai/dsh-web-app`, such as `web`.
 
@@ -94,6 +94,8 @@ Your answer wakes the agent. The update stays where it is and turns into a pane 
 
 If the agent stops without doing either, or DSH restarts, the update waits for you again, with a note. If its conversation was archived or deleted, the update says so and offers **Close anyway**, which closes it without a check.
 
+**Changed your mind?** Press **Reopen** on a resolved ask, or reply in it. Its step waits on you again, and your old answer comes off the step until the ask is settled again. A step that is already done or dropped stays so; the agent gets your message and decides what to do about it.
+
 In the chat, your answers show as short cards, where the agent received them.
 
 ![The chat: "You marked U1 as resolved" on one line, and the reply to U3 as a card with its question](https://raw.githubusercontent.com/romany-saad/dsh-plugins/main/packages/dsh-cockpit/docs/images/chat-answers.png)
@@ -117,7 +119,6 @@ Turn on **Unattended** at the top of the Board tab when you will not follow the 
 - Each reply or **Resolve** on an ask starts a turn of the agent, which uses your model's quota like any message.
 - If the agent hands a check to a subagent and ends its turn, the update comes back to you with the note before the result is in.
 - A reply you send while the agent is in the middle of a step shows in the chat as plain text, with its instructions to the agent, until the agent reads it.
-- **Known issue:** if you reopen a settled ask, or reply in it, its step stays as it was, for example ready to do next, while the ask is open again. The agent may start the step before you have your answer.
 - **Resolved** lists the 50 updates closed last, over all sessions. Older ones stay in the file.
 - A turn sees up to 20 decisions of the open steps, each cut at 400 characters; the board has all of them.
 

@@ -416,9 +416,10 @@ const isErrno = (error) => typeof error?.code === 'string' && /^E[A-Z]+$/.test(e
  * @param {Record<string, string|undefined>} [options.env] the drift command's base environment
  * @param {string} [options.dshHome] DSH_HOME for the drift command
  * @param {(key: string, item: string) => boolean} [options.asked] whether a step has an open ask (lib/asks.js)
+ * @param {(key: string, item: string) => boolean} [options.named] whether an update, open or settled, names a step
  * @param {(key: string, item: string) => object[]} [options.decided] what the user decided in a step's updates
  */
-export function createBoardTools({ store, asked, decided = () => [], drift = { command: '', cwd: '', mode: 'report' }, env = process.env, dshHome, onBind, onUnusable, onBoardChange }) {
+export function createBoardTools({ store, asked, named = () => false, decided = () => [], drift = { command: '', cwd: '', mode: 'report' }, env = process.env, dshHome, onBind, onUnusable, onBoardChange }) {
   let unscopedKey // Calls without a session keep their binding in memory only.
   const processStores = new Map()
   const getProcessStore = (root) => {
@@ -591,7 +592,9 @@ export function createBoardTools({ store, asked, decided = () => [], drift = { c
         }
         checkRefs(key, current.tasks, fields)
         const at = store.now()
-        const task = orderTask({ ...fields, item: fields.item ?? nextItem(current.tasks), status: fields.status ?? 'next', updatedAt: at })
+        const task = orderTask({ ...fields, item: fields.item ?? nextItem(current.tasks, (item) => named(key, item)), status: fields.status ?? 'next', updatedAt: at })
+        // A removed step put back while its ask is open again waits on the user.
+        if (asked?.(key, task.item) && !isClosed(task.status)) Object.assign(task, { status: 'waiting', waitingOn: 'user' })
         checkAsked(key, task, asked, exec)
         // A removed step put back from previous keeps what the user decided on it.
         const kept = decisions === undefined ? [] : decided(key, task.item)

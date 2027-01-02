@@ -23,7 +23,7 @@ async function rig(dataDir) {
   const updates = createUpdates({ dataDir })
   const store = createStore({ dataDir })
   const asks = createAsks({ updates, store })
-  const tools = createBoardTools({ store, asked: asks.asked, decided: updates.decided })
+  const tools = createBoardTools({ store, asked: asks.asked, named: asks.named, decided: updates.decided })
   const tool = createUpdatesTool(updates, asks)
   const { ctx } = createHost()
   const sent = []
@@ -217,6 +217,148 @@ test('after a restart what was with the agent is on the user\'s list again', asy
   const again = await rig(r.dataDir)
   assert.deepEqual([threadWaits(again.updates.get('U1')), again.updates.get('U1').returned], [true, true])
   assert.equal((await again.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))).step.decisions[0].answer, 'Redirect')
+})
+
+// ---- A settled ask opened again ----
+
+/** An ask on step 1, answered and settled: the step has the answer and is next. */
+async function settledAsk(status) {
+  const r = await rig()
+  await r.tool(ask, exec('a'))
+  await r.click({ action: 'reply', text: 'Ask for their phone number' })
+  r.takes(1)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok', ...(status ? { status } : {}) }, exec('a'))
+  r.state = async (item) => { const s = await r.step(item); return [s.status, s.waitingOn, (s.decisions ?? []).map((d) => d.answer)] }
+  assert.deepEqual(await r.state(), [status ?? 'next', undefined, ['Ask for their phone number']])
+  return r
+}
+
+test('Reopen: the step waits on the user again without the old answer, and settling keeps only the new one', async () => {
+  for (const status of ['next', 'now']) {
+    const r = await settledAsk(status)
+    await r.click({ action: 'reopen' })
+    assert.deepEqual(await r.state(), ['waiting', 'user', []])
+    assert.equal(threadWaits(r.updates.get('U1')), true)
+    assert.match((await r.updates.takeSignals('a'))[0].content[0].text, /reopened update U1 [^]*off step 1 until the thread is settled again, and the step waits on them/)
+    await r.click({ action: 'reply', text: 'Do not ask for the phone number' })
+    assert.deepEqual([withAgent(r.updates.get('U1')), ...await r.state()], [true, 'waiting', 'user', []], 'as for a first answer')
+    r.takes(2)
+    await r.tool({ action: 'resolve', id: 'U1', reason: 'ok', status: 'now' }, exec('a'))
+    assert.deepEqual(await r.state(), ['now', undefined, ['Do not ask for the phone number']])
+  }
+})
+
+test('a reply in a settled ask, or the agent\'s own without resolving, makes the step wait again; with resolve it does not', async () => {
+  const r = await settledAsk()
+  await r.click({ action: 'reply', text: 'No, leave it out' })
+  assert.deepEqual([withAgent(r.updates.get('U1')), ...await r.state()], [true, 'waiting', 'user', []])
+  assert.match(r.sent[1].text, /This is my message 2 there: [^]*others of mine that still hold, or \[\] for none\. Where my messages there differ, the latest one counts/)
+  assert.doesNotMatch(r.sent[0].text, /differ/)
+  assert.equal(parseReply(r.sent[1].text).text, 'No, leave it out', 'the chat card shows only the words')
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  const out = await r.tool({ action: 'reply', id: 'U1', text: 'E-mail instead?', replies: ['Yes'] }, exec('a'))
+  assert.deepEqual([out.step.status, ...await r.state()], ['waiting', 'waiting', 'user', []])
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'never mind' }, exec('a'))
+  await r.tool({ action: 'reply', id: 'U1', text: 'Done.', resolve: true }, exec('a'))
+  assert.deepEqual(await r.state(), ['next', undefined, ['No, leave it out']])
+})
+
+test('a step that is done or dropped stays so when its ask is opened again, and settling leaves it', async () => {
+  for (const status of ['done', 'dropped']) {
+    const r = await settledAsk(status)
+    await r.click({ action: 'reopen' })
+    assert.deepEqual(await r.state(), [status, undefined, []])
+    await r.click({ action: 'reply', text: 'Do not ask' })
+    r.takes(2)
+    await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+    assert.deepEqual(await r.state(), [status, undefined, ['Do not ask']])
+  }
+})
+
+test('what other threads put on the step stays; the step waits until all of its asks are settled', async () => {
+  const r = await settledAsk()
+  await r.tool({ ...ask, title: 'Colour?' }, exec('a'))
+  await r.click({ id: 'U2', action: 'reply', text: 'Blue' })
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U2', reason: 'ok' }, exec('a'))
+  await r.click({ action: 'reopen' })
+  await r.click({ id: 'U2', action: 'reopen' })
+  await r.click({ id: 'U2', action: 'reopen' })
+  assert.equal(r.updates.get('U2').signal, 'reopened', 'a second click does not take the signal back')
+  assert.deepEqual(await r.state(), ['waiting', 'user', []])
+  await r.click({ id: 'U2', action: 'close' })
+  assert.deepEqual(await r.state(), ['waiting', 'user', ['Blue']])
+  await r.click({ action: 'close' })
+  assert.deepEqual(await r.state(), ['next', undefined, ['Blue', 'Ask for their phone number']])
+})
+
+test('a board changed meanwhile by another session is changed as it is now', async () => {
+  const r = await settledAsk()
+  await r.tools.board_open({ key: 'shop' }, exec('b'))
+  await r.tools.board_add({ what: 'Another' }, exec('b'))
+  await Promise.all([r.tools.board_update({ item: '1', set: { nextAction: 'Ship' } }, exec('b')), r.click({ action: 'reopen' }), r.tools.board_update({ item: '2', set: { status: 'now' } }, exec('b'))])
+  assert.deepEqual([...await r.state(), (await r.step()).nextAction, (await r.store.read('shop')).tasks.length], ['waiting', 'user', [], 'Ship', 2])
+  // A reply that comes while the agent settles the ask opens it again.
+  await Promise.all([r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a')), r.click({ action: 'reply', text: 'Wait' })])
+  assert.deepEqual([r.updates.get('U1').state, ...await r.state()], ['open', 'waiting', 'user', []])
+  await r.tools.board_update({ item: '1', set: { status: 'done', waitingOn: null } }, exec('b'))
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  assert.deepEqual(await r.state(), ['done', undefined, ['Wait']])
+})
+
+test('the step was removed: the thread opens alone, its id goes to no other step, and put back it waits', async () => {
+  const r = await settledAsk()
+  const { previous } = await r.tools.board_update({ item: '1', remove: true }, exec('a'))
+  await r.click({ action: 'reopen' })
+  assert.equal(threadWaits(r.updates.get('U1')), true)
+  assert.equal((await r.tools.board_add({ what: 'New' }, exec('a'))).task.item, '2')
+  await r.tools.board_add(previous[0], exec('a'))
+  assert.deepEqual(await r.state(), ['waiting', 'user', []])
+  await r.click({ action: 'reply', text: 'Do not ask' })
+  r.takes(2)
+  await r.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  assert.deepEqual(await r.state(), ['next', undefined, ['Do not ask']])
+})
+
+test('after a restart a reopened ask still holds its step, also one an older version opened again', async () => {
+  const r = await settledAsk()
+  const old = await readFile(r.store.file('shop'), 'utf8')
+  await r.click({ action: 'reply', text: 'Do not ask' })
+  let again = await rig(r.dataDir)
+  assert.deepEqual([threadWaits(again.updates.get('U1')), (await again.step()).status, (await again.step()).decisions], [true, 'waiting', undefined])
+  // 0.6.0-rc.12 left the step as it was.
+  await writeFile(r.store.file('shop'), old)
+  again = await rig(r.dataDir)
+  await again.click({ action: 'reply', text: 'Really not' })
+  assert.deepEqual([(await again.step()).status, (await again.step()).decisions], ['waiting', undefined])
+  again.takes(1)
+  await again.tool({ action: 'resolve', id: 'U1', reason: 'ok' }, exec('a'))
+  assert.deepEqual((await again.step()).decisions.map((d) => d.answer), ['Really not'])
+})
+
+test('a reply in a settled ask that does not reach the agent leaves the thread and the step as they were', async () => {
+  const r = await settledAsk('now')
+  const was = await r.state()
+  r.send = async () => { throw Object.assign(new Error('archived'), { code: 'session/archived' }) }
+  assert.equal((await r.click({ action: 'reply', text: 'Do not ask' })).status, 502)
+  assert.deepEqual([r.updates.get('U1').state, ...await r.state()], ['resolved', ...was])
+  // Moved on while the message was under way: it stays where it was put.
+  r.send = async () => { await r.tools.board_update({ item: '1', set: { status: 'done', waitingOn: null } }, exec('b')); throw new Error('gone') }
+  await r.tools.board_open({ key: 'shop' }, exec('b'))
+  await r.click({ action: 'reply', text: 'Do not ask' })
+  assert.deepEqual(await r.state(), ['done', undefined, was[2]])
+})
+
+test('a board that cannot be read: a settled ask stays settled, an open one still takes the answer', async () => {
+  const r = await settledAsk()
+  await r.tool({ ...ask, title: 'Colour?' }, exec('a'))
+  await writeFile(r.store.file('shop'), 'not json')
+  assert.equal((await r.click({ action: 'reopen' })).status, 400)
+  assert.equal(r.updates.get('U1').state, 'resolved')
+  assert.equal((await r.click({ id: 'U2', action: 'reply', text: 'Blue' })).status, 200)
+  assert.equal(withAgent(r.updates.get('U2')), true)
 })
 
 test('a session that cannot be reached: the thread stays with the user, says why, and Close anyway closes it', async () => {

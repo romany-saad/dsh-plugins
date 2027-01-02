@@ -1,8 +1,15 @@
 # Changelog
 
-### Not released yet
+## 0.6.0-rc.13
 
-- **A count of updates is orange only when one of them needs you.** With only news it is grey, like the Inbox count. This goes for the **Updates** tab, each board in HQ and HQ's number in the left sidebar. Point at the number to read it in words, such as "4 open, 1 needs you".
+- **Reopening a settled ask makes its step wait on you again.** This also happens when you or the agent reply in a settled ask. Before, the step stayed as it was, for example ready to do next, so the agent could start it before it had your answer: the known issue of 0.6.0-rc.12. A step that is already done or dropped stays so.
+- **Your new answer replaces the old one.** What you had decided in that ask comes off the step while the ask is open again. When it is settled, the step gets only what is kept then. What you decided in other asks stays.
+- **A count of updates is orange only when one of them needs you.** With only news it is grey, like the Inbox count. This goes for the **Updates** tab, each board in HQ and, on DSH 0.3, HQ's number in the left sidebar. Point at the number to read it in words, such as "4 open, 1 needs you".
+- **Steps that share an issue or a pull request are no longer reported as a problem.** Design and build of one issue, or build and review of one pull request, are often steps of their own. An unknown parent or dependency and a parent loop are still reported. For scripts: the flags `duplicate_issue` and `duplicate_pr` are gone from `board_open`, `board_read`, `board_add`, `board_update`, the board view route and `boardTree` in the reader.
+- **When you change your answer, the agent takes the latest one,** and is told not to ask which of the two holds.
+- **A new step no longer gets the number of a removed step** that an update still refers to.
+
+Restart DSH after the update: reloading the page is not enough. If you reopened an ask on 0.6.0-rc.12 and it is still open, and its step still shows your earlier answer, the step starts to wait on you with the next message in that ask.
 
 ## 0.6.0-rc.12
 

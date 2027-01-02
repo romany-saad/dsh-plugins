@@ -62,10 +62,10 @@ test('unattended: per session, and all sessions on top without losing each choic
 })
 
 test('a reply is delivered to the owning session and reopens the thread', async () => {
-  const { updates, tool } = await make()
+  const { updates, asks, tool } = await make()
   await tool({ action: 'post', title: 'Build done', text: 'It works.', fyi: true }, exec('a'))
   const sent = []
-  const handler = createUpdatesHandler({ updates, deliver: async (thread, text) => { sent.push([thread.sessionId, thread.id, text]) } })
+  const handler = createUpdatesHandler({ updates, asks, deliver: async (thread, text) => { sent.push([thread.sessionId, thread.id, text]) } })
   await post(handler, { sessionId: 'b', action: 'resolve', id: 'U1' })
   const view = await (await post(handler, { sessionId: 'b', action: 'reply', id: 'U1', text: 'Redirect' })).json()
   assert.deepEqual(sent, [['a', 'U1', replyPrompt({ id: 'U1', title: 'Build done' }, 'Redirect')]])
@@ -141,10 +141,10 @@ test('a board lists the sessions that have it open or wrote on it, last updated 
 })
 
 test('Got it on news closes it at once and signals the session without waking it; undoing it before it was sent signals nothing', async () => {
-  const { updates, tool } = await make()
+  const { updates, asks, tool } = await make()
   await tool({ action: 'post', title: 'Done <b>', text: 'It works.', fyi: true }, exec('a'))
   const told = []
-  const handler = createUpdatesHandler({ updates, deliver: async () => assert.fail('the agent is not woken'), signal: async (id) => { told.push(id) } })
+  const handler = createUpdatesHandler({ updates, asks, deliver: async () => assert.fail('the agent is not woken'), signal: async (id) => { told.push(id) } })
   const view = await (await post(handler, { sessionId: 'z', action: 'resolve', id: 'U1' })).json()
   assert.equal(view.threads[0].state, 'resolved')
   assert.deepEqual(told, ['a'])

@@ -26,7 +26,7 @@ test('through the real DSH system prompt: the board context renders, with its pr
     await store.writeBinding('real-s1', 'k')
     await store.change('k', () => ({ write: true, board: { format: 'dsh-cockpit.board', version: 1, key: 'k', revision: 1, createdAt: 't', updatedAt: 't', tasks: [
       { item: 'a', what: 'Parent', status: 'done', pr: '#62' },
-      { item: 'b', what: 'Child', status: 'done', parent: 'a', pr: '#62' },
+      { item: 'b', what: 'Child', status: 'done', parent: 'a', dependsOn: ['x'] },
     ] } }), {})
     // What DSH itself resolves for the context, before any assemble listener can replace it:
     // a Promise here (an async text function) is what made every turn fail with
@@ -37,8 +37,8 @@ test('through the real DSH system prompt: the board context renders, with its pr
     assert.ok(resolved.every((t) => typeof t === 'string'), 'every context text DSH resolved is a string, not a Promise: ' + resolved.map((t) => typeof t))
     const rendered = renderContextSnapshot(assembled)
     assert.match(rendered, /Cockpit board 'k':/)
-    assert.match(rendered, /- Duplicate pr: #62 \(items a, b\)/)
-    assert.match(rendered, /fix only what is actually wrong/)
+    assert.match(rendered, /- Unknown dependency: 'x' on b/)
+    assert.match(rendered, /fix what is actually wrong/)
     await fork.dispose()
   } finally {
     if (before === undefined) delete process.env.DSH_HOME

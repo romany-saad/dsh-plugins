@@ -132,14 +132,15 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
     return { ...v, handover: true, boardSessions, threads }
   }
   /** The user's turn in a thread goes to its agent; when it cannot, the thread stays theirs and says why. */
-  const hand = async (prior, write, content) => {
+  const hand = async (id, write, content) => {
     const messageId = randomUUID()
-    const thread = await write(messageId)
+    const opened = await asks.reopen(id, () => write(messageId))
+    const { thread } = opened
     try {
       await deliver(thread, content(thread, messageId), messageId)
     } catch (error) {
       const why = unreachableText(error)
-      await updates.undeliver(prior, messageId, why)
+      await asks.undeliver(opened, messageId, why)
       return why
     }
   }
@@ -148,12 +149,12 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
     try {
       const a = await request.json()
       let failed
-      if (a.action === 'reply') failed = await hand(updates.get(a.id), (messageId) => updates.userReply(a.id, a.text, messageId), (t) => replyPrompt(t, a.text))
+      if (a.action === 'reply') failed = await hand(a.id, (messageId) => updates.userReply(a.id, a.text, messageId), (t) => replyPrompt(t, a.text))
       else if (a.action === 'resolve' && !updates.get(a.id).fyi) {
         // A second click, from another page, changes nothing.
-        const prior = updates.get(a.id)
-        if (waitsForUser(prior)) failed = await hand(prior, (messageId) => updates.userClaim(a.id, messageId), claimMessage)
-      } else if (a.action === 'resolve' || a.action === 'reopen') await signal((await updates.userResolve(a.id, a.action === 'resolve')).sessionId)
+        if (waitsForUser(updates.get(a.id))) failed = await hand(a.id, (messageId) => updates.userClaim(a.id, messageId), claimMessage)
+      } else if (a.action === 'resolve') await signal((await updates.userResolve(a.id, true)).sessionId)
+      else if (a.action === 'reopen') await signal((await asks.reopen(a.id, () => updates.userResolve(a.id, false))).thread.sessionId)
       else if (a.action === 'close') await asks.close(a.id, () => updates.userClose(a.id))
       else if (a.action === 'unattended') await updates.setUnattended(a)
       else return json({ error: 'unknown action' }, 400)
