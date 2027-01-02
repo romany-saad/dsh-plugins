@@ -248,7 +248,7 @@ test('a queued card is still: no glass and no light, no orange, and Send now', a
   assert.deepEqual(said, [{ action: 'sendNow', id: 'U1' }])
   assert.match(see(thread({ pending: { id: 'm', queued: true }, queued: 'stopped' })).text, /The agent is not working now\. It takes this after your next message/)
   const back = see(thread({ unsent: true, messages: [{ from: 'agent', text: 'x' }, { from: 'user', text: 'Yes', unsent: true }] }))
-  assert.match(back.text, /Resolve[^]*YesNot sent[^]*removed from the queue, so the agent did not get it/)
+  assert.match(back.text, /Resolve[^]*YesNot sent[^]*The agent did not get this: it was taken out of the queue\. That also happens when DSH restarts/)
 })
 
 test('in DSH\'s list of queued messages each is one plain line, and other texts stay as they are', () => {

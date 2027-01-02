@@ -511,7 +511,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       withAgent(t) && t.queued === 'stopped' ? h('p', { className: 'dshc-upnote dshc-upquiet' }, 'The agent is not working now. It takes this after your next message in its conversation, or when you press Send now.') : null,
       mine && t.unreachable ? h('p', { className: 'dshc-upnote', role: 'alert' }, t.unreachable)
         : mine && t.returned ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent stopped without answering this. You can send it again.')
-        : mine && t.unsent ? h('p', { className: 'dshc-upnote', role: 'status' }, 'This was removed from the queue, so the agent did not get it.') : null,
+        : mine && t.unsent ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent did not get this: it was taken out of the queue. That also happens when DSH restarts.') : null,
       mine && t.replies ? h('div', { className: 'dshc-upq' }, t.replies.map((r) => h('button', { key: r, type: 'button', className: 'dshc-btn', disabled: busy, 'data-suggested': r === t.suggested ? '' : undefined, onClick: () => run({ action: 'reply', text: r }) },
         r, r === t.suggested ? h('small', null, 'suggested') : null))) : null,
       h('div', { className: 'dshc-upf' },
