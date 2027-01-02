@@ -24,7 +24,7 @@ const NEEDS_THE_USER = [
   [at('vi|vim|nvim|nano|emacs|less|more|man|top|htop|watch|fzf'), 'it opens a full-screen program.'],
   [/\bgit\s+(?:\S+\s+)*?(?:rebase\s+(?:\S+\s+)*?(?:-i|--interactive)|add\s+(?:\S+\s+)*?(?:-p|-i|--patch|--interactive))\b/, 'it opens an editor or asks questions.'],
   [at('[\\w.-]+\\s+(?:auth\\s+|sso\\s+)?login(?![^\\n]*--(?:with-token|password-stdin))'), 'it asks you to sign in.'],
-  [at('read'), 'it asks a question.'],
+  [at('read\\s+-\\w+'), 'it asks a question.'],
   [/\/dev\/tty\b/, 'it asks a question.'],
 ]
 // Controls but line breaks and tabs, and characters that hide or reorder text on the screen.
@@ -89,6 +89,8 @@ export function shellLine(command, mark) {
     "printf '%s\\n' '" + mark + "'\n" + (command.includes('\n') ? 'set -e\n' : '') + command
 }
 
+/** What bash says about itself when a command of its is ended and there is no terminal. */
+const SHELL_NOTE = /^bash: \[\d+: \d+ \(\d+\)\] tcsetattr: .*\n?/gm
 const running = (pid) => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 /** What goes to the agent with a thread's command. */
@@ -112,7 +114,8 @@ export function createRuns({ updates, subprocess, folder, report, dataDir, log =
     if (!got) return { text: '', cut: false }
     const from = got.text.indexOf(r.mark)
     // The mark is gone when the kept end is shorter than the output.
-    return { text: plainOutput(from < 0 ? (got.lossy ? got.text : '') : got.text.slice(from + r.mark.length + 1)), cut: got.lossy }
+    const own = from < 0 ? (got.lossy ? got.text : '') : got.text.slice(from + r.mark.length + 1)
+    return { text: plainOutput(own.replace(SHELL_NOTE, '')), cut: got.lossy }
   }
 
   async function prune() {
