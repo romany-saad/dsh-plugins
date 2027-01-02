@@ -10,12 +10,10 @@ import { claimMessage, createUpdates, createUpdatesTool, replyPrompt, replyWords
 import { createHost } from './cordis-host.mjs'
 import { queueLine, queueRule } from '../client/src/updates.js'
 import { draw } from './draw.mjs'
-import { exec, tempHome } from './helpers.mjs'
-
-const settle = () => new Promise((done) => setTimeout(done, 15))
+import { exec, tempHome, written } from './helpers.mjs'
 
 /** An agent with DSH's inbox rules (dsh-agent-loop 0.3.0-rc.5): a turn takes all of next-step and one of next-turn. */
-function createAgent(ctx, id, { queue = [] } = {}) {
+function createAgent(ctx, id, { queue = [], settle } = {}) {
   const emit = (name, payload) => ctx.emit(name, { agent, ...payload })
   const lists = { nextTurn: [...queue], nextStep: [] }
   const where = (mid) => ['nextTurn', 'nextStep'].find((k) => lists[k].some((m) => m.id === mid))
@@ -56,15 +54,16 @@ async function rig(dataDir, { loaded = true, queue } = {}) {
   const { ctx } = createHost()
   const updates = createUpdates({ dataDir }), store = createStore({ dataDir }), asks = createAsks({ updates, store })
   const r = { ctx, dataDir, updates, store, tool: createUpdatesTool(updates, asks), tools: createBoardTools({ store, asked: asks.asked, named: asks.named, decided: updates.decided }) }
+  r.settle = () => written(updates)
   let n = 0
-  const load = () => { r.agent ??= createAgent(ctx, 'a', { queue }); return r.agent }
+  const load = () => { r.agent ??= createAgent(ctx, 'a', { queue, settle: r.settle }); return r.agent }
   const deliver = createRelay(ctx, { updates, agentOf: () => r.agent, warn: (m) => { throw new Error(m) },
     resolve: async () => { if (r.gone) throw r.gone; if (!r.agent) { load(); ctx.emit('agent/created', { agent: r.agent }) } return r.agent },
     send: async ({ messageId, text, message }) => { load().followup(message ?? { id: 'dsh-' + (n += 1), role: 'user', content: [{ type: 'text', text }], source: { kind: 'user', rpcId: messageId } }) } })
   if (loaded) load()
-  r.load = async () => { load(); ctx.emit('agent/created', { agent: r.agent }); await settle() }
+  r.load = async () => { load(); ctx.emit('agent/created', { agent: r.agent }); await r.settle() }
   const handler = createUpdatesHandler({ updates, asks, deliver })
-  r.click = async (id, body) => { const res = await handler(new Request('http://x/', { method: 'POST', body: JSON.stringify({ sessionId: 'a', id, ...body }) })); await settle(); return { status: res.status, body: await res.json() } }
+  r.click = async (id, body) => { const res = await handler(new Request('http://x/', { method: 'POST', body: JSON.stringify({ sessionId: 'a', id, ...body }) })); await r.settle(); return { status: res.status, body: await res.json() } }
   r.card = async (id = 'U1') => (await (await handler(new Request('http://x/?sessionId=a'))).json()).threads.find((t) => t.id === id)
   r.state = async (id) => { const t = await r.card(id); return t.state !== 'open' ? t.state : t.queued ? 'queued, ' + t.queued : t.pending ? 'with the agent' : t.unsent ? 'not sent' : t.returned ? 'returned' : 'yours' }
   r.texts = () => r.agent.got.map((m) => m.content[0].text)
@@ -128,7 +127,7 @@ test('Send now puts an answer into the running turn; a second click changes noth
   const [row] = r.agent.inbox.nextTurn
   r.agent.inbox.remove(row.id)
   r.agent.steer(row)
-  await settle()
+  await r.settle()
   assert.equal(await r.state('U1'), 'with the agent')
 })
 
@@ -139,7 +138,7 @@ test('a second message in a queued thread comes along with the first, and neithe
   await r.click('U1', { action: 'reply', text: 'But only for a year' })
   await r.agent.end()
   assert.deepEqual(r.texts().map(replyWords), ['Yes'])
-  await settle()
+  await r.settle()
   assert.match((await r.tool({ action: 'resolve', id: 'U1', reason: 'x' }, exec('a'))).message, /have not read it yet/)
   assert.deepEqual(r.agent.step().map((m) => replyWords(m.content[0].text)), ['But only for a year'])
   assert.equal(await r.state('U1'), 'with the agent')
@@ -159,10 +158,10 @@ test('removed from the queue: the agent never got it, the words stay, and the th
   await r.click('U1', { action: 'reply', text: 'Yes' })
   await r.click('U1', { action: 'reply', text: 'And soon' })
   r.agent.inbox.remove(r.agent.inbox.nextTurn[1].id)
-  await settle()
+  await r.settle()
   assert.equal(await r.state('U1'), 'queued, working', 'the first is still on its way')
   r.agent.inbox.remove(r.agent.inbox.nextTurn[0].id)
-  await settle()
+  await r.settle()
   const t = await r.card('U1')
   assert.deepEqual([await r.state('U1'), t.messages.slice(1).map((m) => [m.text, m.unsent])], ['not sent', [['Yes', true], ['And soon', true]]])
   assert.match(updatesContext(r.updates, 'a'), /U1 [^\n]*waiting for the user; do not ask again/)
@@ -176,7 +175,7 @@ test('removed from the queue: the agent never got it, the words stay, and the th
 test('edited in the queue: the card and the decision are what the agent reads', async () => {
   const r = await working()
   await r.click('U1', { action: 'reply', text: 'Yes' })
-  const edit = async (text) => { const m = r.agent.inbox.nextTurn[0]; r.agent.inbox.replace(m.id, { ...m, content: [{ type: 'text', text }] }); await settle() }
+  const edit = async (text) => { const m = r.agent.inbox.nextTurn[0]; r.agent.inbox.replace(m.id, { ...m, content: [{ type: 'text', text }] }); await r.settle() }
   await edit(r.agent.inbox.nextTurn[0].content[0].text.replace('\n\nYes\n\n', '\n\nYes, but later\n\n'))
   assert.deepEqual([(await r.card('U1')).messages[1].text, await r.state('U1')], ['Yes, but later', 'queued, working'])
   await edit('Just no')
@@ -230,9 +229,9 @@ test('stopped between two messages of an update: the one the agent never read is
   const [, second] = r.agent.inbox.nextTurn
   r.agent.inbox.remove(second.id)
   r.agent.steer(second)
-  await settle()
+  await r.settle()
   r.agent.step()
-  await settle()
+  await r.settle()
   await r.agent.stop()
   assert.equal(await r.state('U1'), 'queued, stopped')
   assert.match((await r.tool({ action: 'resolve', id: 'U1', reason: 'x' }, exec('a'))).message, /have not read it yet/)

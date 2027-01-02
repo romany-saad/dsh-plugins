@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { driftResult, runDriftCommand } from '../lib/drift.js'
-import { exec, setup, t } from './helpers.mjs'
+import { exec, setup, t, until } from './helpers.mjs'
 
 const board = { tasks: [t('1', 'done', 'one'), t('2a', 'waiting', 'two'), t('3', 'next', 'three')] }
 const now = () => '2026-10-25T08:00:00.000Z'
@@ -176,15 +176,16 @@ test('filters narrow the result after the check; the stored drift is the whole b
 
 test('a change made while the command runs is kept, and is not held up by it', async () => {
   // The command waits until the file a test write creates exists, then reports.
-  const d = await withCommand(`import { existsSync } from 'node:fs'
+  const d = await withCommand(`import { existsSync, writeFileSync } from 'node:fs'
 const go = process.env.DSH_COCKPIT_FILE + '.go'
+writeFileSync(process.env.DSH_COCKPIT_FILE + '.started', '')
 const t = setInterval(() => {
   if (!existsSync(go)) return
   clearInterval(t)
   process.stdout.write(JSON.stringify({ items: [{ item: '2a', status: 'done' }, { item: '1', status: 'now' }] }))
 }, 10)`, { mode: 'apply' })
   const check = d.tools.board_read({ checkDrift: true }, exec())
-  await new Promise((r) => setTimeout(r, 50))
+  await until(() => readFile(d.store.file('k') + '.started', 'utf8').then(() => true, () => false), 'the command did not start')
   const added = await d.tools.board_add({ item: '3', what: 'added meanwhile' }, exec())
   await d.tools.board_update({ item: '1', set: { status: 'now' } }, exec())
   assert.equal(added.ok, true)
@@ -218,18 +219,9 @@ setTimeout(() => {}, 60000)`)
   const ac = new AbortController()
   const pidFile = d.store.file('k') + '.pid'
   const call = d.tools.board_read({ checkDrift: true }, { agent: { session: { id: 'sess-1' } }, signal: ac.signal })
-  let pid
-  for (let i = 0; i < 200 && !pid; i++) {
-    await new Promise((r) => setTimeout(r, 25))
-    pid = Number(await readFile(pidFile, 'utf8').catch(() => '')) || undefined
-  }
-  assert.ok(pid, 'the command started its child')
+  const pid = await until(async () => Number(await readFile(pidFile, 'utf8').catch(() => '')), 'the command did not start its child')
   ac.abort()
   await assert.rejects(call, { name: 'AbortError' })
-  let alive = true
-  for (let i = 0; i < 200 && alive; i++) {
-    try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 25)) } catch { alive = false }
-  }
-  assert.equal(alive, false, 'the grandchild is stopped')
+  await until(() => { try { process.kill(pid, 0); return false } catch { return true } }, 'the grandchild was not stopped')
   assert.equal((await fileOf(d)).drift, undefined, 'nothing is stored')
 })
