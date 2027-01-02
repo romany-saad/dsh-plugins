@@ -121,7 +121,7 @@ export function createUpdatesHandler({ updates, asks, deliver, hq, runs, binding
   const view = async (sessionId) => {
     const v = updates.view(sessionId)
     const now = await bindings()
-    const threads = await Promise.all(v.threads.map(async (t) => ({ ...(runs ? await runs.show(t) : t), board: t.board ?? now.get(t.sessionId) })))
+    const threads = await Promise.all(v.threads.map(async (t) => ({ ...(runs ? await runs.show(t) : t), board: t.board ?? now.get(t.sessionId), queued: deliver?.queued?.(t) })))
     // The sessions of each board shown: the ones that have it open, and the ones that wrote on it.
     const boardSessions = {}
     for (const { board } of threads) {
@@ -143,7 +143,11 @@ export function createUpdatesHandler({ updates, asks, deliver, hq, runs, binding
       a = await request.json()
       let failed
       if (a.action === 'reply') failed = await hand(a.id, (messageId) => updates.userReply(a.id, a.text, messageId), (t) => replyPrompt(t, a.text))
-      else if (a.action === 'resolve' && !updates.get(a.id).fyi) {
+      else if (a.action === 'sendNow') {
+        const t = updates.get(a.id)
+        // Just taken, or sent from another page: the card shows it.
+        if (deliver?.queued?.(t) && !await deliver.sendNow(t)) return json(await view(a.sessionId))
+      } else if (a.action === 'resolve' && !updates.get(a.id).fyi) {
         // A second click, from another page, changes nothing.
         if (waitsForUser(updates.get(a.id))) failed = await hand(a.id, (messageId) => updates.userClaim(a.id, messageId), claimMessage)
       } else if (a.action === 'resolve') await signal((await updates.userResolve(a.id, true)).sessionId)

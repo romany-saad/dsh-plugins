@@ -16,7 +16,7 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, queueRule, signalDefinition, withAgent, withAsks } = require('./updates.js')
 const { HQ_CSS, makeHq, parseRefine } = require('./hq.js')
 const REFINE_NODE = 'cockpit-refine-idea'
 const refineDefinition = messageCard(REFINE_NODE, parseRefine)
@@ -682,7 +682,7 @@ function Meta({ c, bar, parent, ask, openUpdate }) {
   // The ask's tag below says who has it: not twice.
   if (c.line && !(ask && c.line === 'Waiting on ' + agentWait(ask))) lines.push(h('span', { key: 'line', className: 'dshc-wrap', 'data-line': '' }, c.line))
   // The step's open ask, in the Updates list: with the user, or with the agent after an answer.
-  if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (withAgent(ask) ? ' dshc-tag-info' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, withAgent(ask) ? [spinner(10), ask.id + ' is with the agent'] : 'asks you: ' + ask.id))
+  if (ask) lines.push(h('button', { key: 'ask', type: 'button', className: 'dshc-tag dshc-asks' + (ask.queued ? '' : withAgent(ask) ? ' dshc-tag-info' : ' dshc-tag-warn'), 'data-ask': ask.id, title: ask.title, onClick: (e) => { e.stopPropagation(); if (openUpdate) openUpdate(ask) } }, ask.queued ? ask.id + ' is queued' : withAgent(ask) ? [spinner(10), ask.id + ' is with the agent'] : 'asks you: ' + ask.id))
   c.wrote.forEach((w, i) => lines.push(h('span', { key: 'w' + i, className: 'dshc-wrap', 'data-wrote': '' }, w)))
   c.decisions.forEach((d, i) => lines.push(h('span', { key: 'd' + i, className: 'dshc-wrap dshc-decided', 'data-decision': '' }, d)))
   if (c.blockedBy.length) {
@@ -1648,6 +1648,11 @@ function apply(ctx) {
           inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }), openInbox: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'inbox' } }) }),
         }, View))
         chatCtx.uiConversation.events.register(definition)
+      }
+      // In DSH's list of queued messages, one line in place of the text the agent gets.
+      if (chatCtx.uiConversation.userText) {
+        chatCtx.effect(() => chatCtx.uiConversation.userText.register(queueRule), 'dsh-cockpit: queued messages')
+        chatCtx.slots.inject('conversation.user.text.node', () => chatCtx.slots.register({ name: 'conversation.user.text.node', key: queueRule.id }, ({ node }) => h('span', null, node.data.text)))
       }
     })
     ctx.inject(['contextMenus'], (menuCtx) => {

@@ -76,6 +76,8 @@ test('a command that worked: shown, confirmed, run in the agent\'s folder, and i
   assert.equal(r.sent.at(-1).message.content.length, 1)
   assert.match(r.logs.join('\n'), /^the user runs the command of U1\nthe command of U1 worked after \d+ s$/)
   assert.deepEqual(r.service.spawned[0].stdio.stdin, 'ignore')
+  assert.match(updatesContext(r.updates, 'a'), /U1 "Do it\?": the user has answered; you get it in your next turn/)
+  await r.updates.take(r.sent[0].messageId)
   assert.match(updatesContext(r.updates, 'a'), /U1 "Do it\?": the user ran its command: check what it did, then resolve it or reply/)
 })
 

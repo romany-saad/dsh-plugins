@@ -59,8 +59,9 @@ export function apply(ctx, rawConfig) {
   const sessionBoards = new Map()
   const updateSessionBoard = (sid, board) => { if (sid && board) sessionBoards.set(sid, board) }
   const asks = updates && createAsks({ updates, store, onBoardChange: updateSessionBoard })
+  let agents
   // A reply or a Resolve on the Updates tab reaches the session that wrote the thread, open or not:
-  // the running turn takes it at its next step, an idle session starts a turn.
+  // an idle session starts a turn, a working one takes it as its next turn (DSH's own queue).
   let sessionController
   ctx.inject(['sessionController'], (c) => {
     sessionController = c.sessionController
@@ -75,6 +76,12 @@ export function apply(ctx, rawConfig) {
   const warn = (message) => ctx.logger?.warn?.('dsh-cockpit: ' + message)
   const deliver = updates && createRelay(ctx, {
     updates, warn,
+    agentOf: (id) => agents?.get(id),
+    resolve: async (id) => {
+      const found = await sessionController.resolveAgent(id)
+      if (found.error) throw found.error
+      return found.agent
+    },
     send: async ({ sessionId, messageId, text, message }) => {
       if (!sessionController) throw new Error('this DSH has no session controller')
       if (workspaces?.archivedSessionIds?.includes(sessionId)) throw Object.assign(new Error('archived'), { code: 'session/archived' })
@@ -82,15 +89,14 @@ export function apply(ctx, rawConfig) {
         // Not the user's own words, so not a prompt: DSH would show its text as their message until the agent takes it.
         const found = await sessionController.resolveAgent(sessionId)
         if (found.error) throw found.error
-        found.agent.steer(message)
+        found.agent.followup(message)
         return
       }
-      await sessionController.prompt({ requestId: messageId, sessionId, mode: 'steer', content: [{ type: 'text', text }] }, new AbortController().signal)
+      await sessionController.prompt({ requestId: messageId, sessionId, mode: 'queue', content: [{ type: 'text', text }] }, new AbortController().signal)
     },
   })
   // Got it on news, or reopening a thread, tells its agent without waking it: a loaded session gets the signal
   // now, for its next step or turn, and any other when it is loaded (agent/created below).
-  let agents
   ctx.inject(['agents'], (c) => {
     agents = c.agents
     c.effect(() => () => { agents = undefined })

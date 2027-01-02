@@ -123,6 +123,8 @@ export const UPDATES_CSS = [
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
   // With the agent: the words say it, in DSH's info blue, beside a still mark, as the card's light already moves.
   '.dshc-with{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding-right:2px;font-size:12px;line-height:16px;font-weight:500;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));white-space:nowrap}',
+  // In the queue nothing is being worked on yet: still, and in no colour of its own.
+  '.dshc-queued{display:inline-flex;align-items:center;gap:8px;min-height:26px;padding-right:2px;font-size:12px;line-height:16px;white-space:nowrap}.dshc-queued-w{display:inline-flex;align-items:center;gap:5px;font-weight:500;color:var(--dshc-s)}.dshc-upnote.dshc-upquiet{color:var(--dshc-s)}.dshc-unsent{display:block;text-align:right;color:var(--dshc-warn)}',
   '.dshc-tag-info [data-state=ongoing]{flex:none;color:inherit}',
   '.dshc-tag-info{gap:5px;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));background:color-mix(in srgb,var(--dshc-info) 12%,transparent)}',
   '.dshc-upacts{display:flex;gap:6px}',
@@ -222,8 +224,20 @@ export const signalDefinition = {
   },
 }
 
+/** What the agent gets from Updates, as one line for DSH's list of queued messages; null for any other text. */
+export function queueLine(text) {
+  const reply = parseReply(text)
+  if (reply) return 'Reply to ' + reply.id + ': ' + reply.text
+  const m = /^<system-reminder>\nThe user (says|ran the command of) update (U\d+) \("([^\n]*)"\) (?:is resolved|from the card\. It ([^\n]*)\.\n)/.exec(text)
+  return m ? (m[1] === 'says' ? 'Resolve ' + m[2] : 'You ran the command of ' + m[2] + ': it ' + m[4].replace('by the user', 'by you')) + ' · ' + m[3] : null
+}
+/** DSH's rule for such a text (uiConversation.userText): all of it, or nothing. */
+export const queueRule = { id: 'rs-dsh-cockpit-queued', order: 5, match(text, from) { const line = from === 0 ? queueLine(text) : null; return line === null ? undefined : { id: this.id, start: 0, end: text.length, data: { text: line } } } }
+
 /** The user answered or resolved it, and the agent has not settled it yet. */
 export const withAgent = (t) => t.state === 'open' && Boolean(t.pending)
+/** The agent works on it, or has it in its running turn: not in DSH's queue any more. */
+export const atWork = (t) => withAgent(t) && !t.queued
 /** On the user's list: open, and not with the agent. */
 export const threadWaits = (t) => t.state === 'open' && !t.pending && !isRunning(t)
 /** The user runs its command, and it has not ended. */
@@ -381,6 +395,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     React.useEffect(() => { setFull(undefined) }, [run && run.id, run && run.state])
     // The command that ran, when the agent has asked for another one since.
     const other = run && run.command !== t.command
+    const unsent = Boolean(run) && t.messages.some((m) => m.ran === run.id && m.unsent)
     const offer = t.offer || {}
     const host = primitives() || {}
     const play = offer.cwd && threadWaits(t) && host.Modal && host.Button
@@ -406,7 +421,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const result = run ? h('div', { className: 'dshc-runo', 'data-run': run.state },
       h('div', { className: 'dshc-runh', role: 'status' }, isRunning(t) ? spinner() : runIcon(run.state), h('span', null, h('b', null, runTitle(run)), runDetail(run)),
         isRunning(t) ? h('button', { type: 'button', className: 'dshc-btn', onClick: () => act({ action: 'stop', id: t.id, run: run.id }).catch((e) => setError(e.message)) }, hostIcon('IconStopFillRegular', 12), 'Stop')
-          : h('span', { className: 'dshc-runs' }, t.unreachable ? 'The agent did not get it' : gotWords(run))),
+          : h('span', { className: 'dshc-runs' }, t.unreachable || unsent ? 'The agent did not get it' : t.queued ? '' : gotWords(run))),
       run.cut && full !== undefined ? h('p', { className: 'dshc-runm' }, 'Only the end was kept.') : null,
       full === undefined && run.more ? h('button', { type: 'button', className: 'dshc-uplink dshc-runm', onClick: earlier }, run.cut ? 'Show more of the output' : 'Show ' + run.more + ' earlier line' + (run.more === 1 ? '' : 's')) : null,
       text ? h('pre', { tabIndex: 0 }, text) : null) : null
@@ -459,7 +474,7 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     const mine = threadWaits(t)
     const ref = React.useRef(null)
     const light = React.useRef(null)
-    React.useEffect(() => holdLight(light.current), [withAgent(t)])
+    React.useEffect(() => holdLight(light.current), [atWork(t)])
     // A link to this update opened the list: show it.
     React.useEffect(() => {
       if (!wanted || wanted.id !== t.id || Date.now() - wanted.at > 5000 || !ref.current) return
@@ -471,11 +486,14 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
     // The last run stands in the box of its command.
     const messages = t.messages.filter((m) => !m.ran || !t.run || m.ran !== t.run.id)
     const cut = !older && messages.length > 4 ? messages.length - 3 : 0
-    return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': withAgent(t) ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
+    return h('article', { className: 'dshc-up', 'data-update': t.id, 'data-state': t.state, 'data-waiting': isAsk(t) ? '' : undefined, 'data-with-agent': atWork(t) ? '' : undefined, 'data-queued': withAgent(t) && t.queued ? '' : undefined, ref, tabIndex: -1, 'aria-label': t.id + ' ' + t.title },
       h('header', { className: 'dshc-uphd' },
         h('span', { className: 'dshc-upt' }, h('span', { className: 'dshc-mono dshc-upid' }, t.id), t.title),
         !open ? button('reopen', 'Reopen')
           : isRunning(t) && !t.pending ? null
+          : withAgent(t) && t.queued ? h('span', { className: 'dshc-queued' },
+            h('span', { className: 'dshc-queued-w', role: 'status', title: t.queued === 'working' ? 'The agent is working. It takes this as its next turn.' : undefined }, hostIcon('IconQueueOutlineRegular', 14) || hostIcon('IconQueueOutlineMedium', 14), 'Queued'),
+            h('button', { type: 'button', className: 'dshc-uplink', disabled: busy, title: t.queued === 'working' ? 'Put it into what the agent is doing now' : 'Start the agent on it', onClick: () => run({ action: 'sendNow' }) }, 'Send now'))
           : !mine ? h('span', { className: 'dshc-with', role: 'status' }, h('span', { className: 'dshc-mk', 'data-mark': 'now', 'aria-hidden': true }), 'With the agent')
           : h('span', { className: 'dshc-upacts' }, t.unreachable ? button('close', 'Close anyway', 'Close it for good: no agent will check it') : null,
             t.fyi ? button('resolve', 'Got it') : button('resolve', 'Resolve', 'Tell the agent this is settled: it checks, then closes it')),
@@ -488,10 +506,12 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
       h('div', { className: 'dshc-upms' },
         cut ? h('button', { type: 'button', className: 'dshc-uplink dshc-upold', onClick: () => setOlder(true) }, 'Show ' + cut + ' earlier') : null,
         messages.slice(cut).map((m, i) => h('div', { key: cut + i, className: 'dshc-upm', 'data-from': m.from, 'data-claim': m.claim ? '' : undefined, title: whenText(m.at, now) }, m.from === 'agent' && primitives() && primitives().MarkdownText
-          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim && !m.ran ? 'You marked this as resolved' : m.text)))),
+          ? h(primitives().MarkdownText, { text: m.text, labels: MARKDOWN_LABELS }) : h('span', { className: 'dshc-uptext' }, m.claim && !m.ran ? 'You marked this as resolved' : m.text), m.unsent ? h('small', { className: 'dshc-unsent' }, 'Not sent') : null))),
       (open && t.command) || t.run ? h(RunBox, { t, act, busy }) : null,
+      withAgent(t) && t.queued === 'stopped' ? h('p', { className: 'dshc-upnote dshc-upquiet' }, 'The agent is not working now. It takes this after your next message in its conversation, or when you press Send now.') : null,
       mine && t.unreachable ? h('p', { className: 'dshc-upnote', role: 'alert' }, t.unreachable)
-        : mine && t.returned ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent stopped without answering this. You can send it again.') : null,
+        : mine && t.returned ? h('p', { className: 'dshc-upnote', role: 'status' }, 'The agent stopped without answering this. You can send it again.')
+        : mine && t.unsent ? h('p', { className: 'dshc-upnote', role: 'status' }, 'This was removed from the queue, so the agent did not get it.') : null,
       mine && t.replies ? h('div', { className: 'dshc-upq' }, t.replies.map((r) => h('button', { key: r, type: 'button', className: 'dshc-btn', disabled: busy, 'data-suggested': r === t.suggested ? '' : undefined, onClick: () => run({ action: 'reply', text: r }) },
         r, r === t.suggested ? h('small', null, 'suggested') : null))) : null,
       h('div', { className: 'dshc-upf' },
@@ -499,8 +519,8 @@ export function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs
           onKeyDown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent && e.nativeEvent.isComposing)) { e.preventDefault(); send() } } }),
         h('button', { type: 'button', className: 'dshc-btn', disabled: busy || !draft.trim(), onClick: send }, 'Send')),
       error && !(mine && t.unreachable) ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null,
-      withAgent(t) ? h('span', { className: 'dshc-glass', 'aria-hidden': true, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i')) : null,
-      withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true, ref: light, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i'), h('i')) : null)
+      atWork(t) ? h('span', { className: 'dshc-glass', 'aria-hidden': true, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i')) : null,
+      atWork(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true, ref: light, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i'), h('i')) : null)
   }
 
   /** The threads of one session, the open ones first. */
