@@ -121,11 +121,19 @@ export function changesRecord(current, next) {
  */
 export function createStore({ dataDir, now = () => new Date().toISOString() }) {
   const tails = new Map()
-  let bound = { at: undefined, map: new Map() }
+  let bound = { at: undefined, map: new Map(), refines: new Set() }
   const serial = (key, fn) => {
     const run = (tails.get(key) ?? Promise.resolve()).then(fn, fn)
     tails.set(key, run.then(() => {}, () => {}))
     return run
+  }
+  async function binding(sessionId) {
+    try {
+      const b = JSON.parse(await readFile(bindingFile(dataDir, sessionId), 'utf8'))
+      return b?.version === 1 && typeof b.key === 'string' ? b : undefined
+    } catch {
+      return undefined
+    }
   }
   return {
     dataDir,
@@ -153,14 +161,7 @@ export function createStore({ dataDir, now = () => new Date().toISOString() }) {
         return { board: next, ...rest }
       })
     },
-    async readBinding(sessionId) {
-      try {
-        const b = JSON.parse(await readFile(bindingFile(dataDir, sessionId), 'utf8'))
-        return b?.version === 1 && typeof b.key === 'string' ? b.key : undefined
-      } catch {
-        return undefined
-      }
-    },
+    readBinding: async (sessionId) => (await binding(sessionId))?.key,
     /** Every session's board: Map of session id to key. Read again only when a binding was written, which changes the folder's time. */
     async readBindings() {
       const dir = join(dataDir, 'sessions')
@@ -168,16 +169,28 @@ export function createStore({ dataDir, now = () => new Date().toISOString() }) {
       if (at === undefined) return new Map()
       if (at !== bound.at) {
         const map = new Map()
+        const refines = new Set()
         for (const name of await readdir(dir)) {
           if (name.startsWith('.') || !name.endsWith('.json')) continue
           const sessionId = decodeURIComponent(name.slice(0, -5))
-          const key = await this.readBinding(sessionId)
-          if (key !== undefined) map.set(sessionId, key)
+          const b = await binding(sessionId)
+          if (b) map.set(sessionId, b.key)
+          if (b?.refine) refines.add(sessionId)
         }
-        bound = { at, map }
+        bound = { at, map, refines }
       }
       return bound.map
     },
-    writeBinding: (sessionId, key) => writeJsonAtomic(bindingFile(dataDir, sessionId), { version: 1, key }),
+    /** The sessions HQ started to refine an idea (writeBinding with refine). */
+    async readRefines() {
+      await this.readBindings()
+      return bound.refines
+    },
+    /** more.refine: the Inbox item HQ started the session for; opening the same board again keeps it. */
+    async writeBinding(sessionId, key, more) {
+      if (!more && (await binding(sessionId))?.key === key) return
+      await writeJsonAtomic(bindingFile(dataDir, sessionId), { version: 1, key, ...more })
+    },
+    removeBinding: (sessionId) => rm(bindingFile(dataDir, sessionId), { force: true }),
   }
 }

@@ -159,6 +159,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
   return {
     file,
     isUnattended,
+    /** The sessions switched on one by one. */
+    unattendedSessions: () => [...current().unattended.sessions],
     get: (id) => structuredClone(find(current(), id)),
     /** The open ask a step waits on, if any. */
     openAsk: (board, step) => current().threads.find((t) => t.state === 'open' && t.step === step && t.board === board),
@@ -176,6 +178,8 @@ export function createUpdates({ dataDir, now = () => new Date().toISOString() })
     restore: (thread) => change((s) => { s.threads = s.threads.map((t) => (t.id === thread.id ? thread : t)) }),
     remove: (id) => change((s) => { s.threads = s.threads.filter((t) => t.id !== id) }),
     ofSession: (sessionId) => current().threads.filter((t) => t.sessionId === sessionId),
+    /** When an agent last wrote in each thread, and where. */
+    written: () => current().threads.map((t) => ({ board: t.board, sessionId: t.sessionId, at: t.messages.findLast((m) => m.from === 'agent')?.at ?? t.createdAt ?? '' })),
     view(sessionId) {
       const { threads, unattended } = current()
       const byTime = [...threads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

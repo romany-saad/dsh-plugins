@@ -7,6 +7,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { dshHomePath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { resolveConfig } from './lib/config.js'
 import { createAsks } from './lib/asks.js'
+import { createHq, dshSessions } from './lib/hq.js'
 import { createRelay } from './lib/relay.js'
 import { decisionsOn, needsYou, problems, wroteOn } from './lib/rows.js'
 import { presentation } from './lib/present.js'
@@ -99,8 +100,19 @@ export function apply(ctx, rawConfig) {
   }
   const signal = (sessionId) => sendSignals(agents?.get(sessionId))
     .catch((error) => warn('a signal was not sent: ' + (error?.message ?? error)))
+  // HQ over every board. DSH keeps what waits for the user on the host, page open or not.
+  const service = (name) => () => ctx.get(name)
+  const hq = updates && createHq({
+    store, updates, warn,
+    session: async (id) => {
+      const header = agents?.get(id)?.session?.header ?? (await ctx.get('sessionPersistence').stat(id))?.header
+      return header && { cwd: header.cwd, parent: ['subagent', 'side'].includes(header.origin) ? header.parentSession : undefined }
+    },
+    pending: () => ctx.get('typertGateway')?.getPendingRemoteEvents?.() ?? [],
+    sessions: dshSessions({ controller: () => sessionController, workspaces: () => workspaces, query: service('sessionQuery'), references: service('sessionReferenceResolver') }),
+  })
   // The Board tab's routes, owner-only on the host connection (lib/route.js).
-  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, updates, asks, deliver, signal }))
+  if (config.route.enabled) ctx.inject(['connection'], (connCtx) => registerRoutes(connCtx, { dataDir, config, store, updates, asks, hq, deliver, signal }))
   if (!config.tools.enabled) return
   // Subagents report to their parent: they get no updates context.
   const subagents = new Set()

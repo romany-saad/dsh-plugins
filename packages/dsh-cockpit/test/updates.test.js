@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createAsks } from '../lib/asks.js'
 import { claimMessage, createUpdates, createUpdatesTool, replyPrompt, updatesContext, UNATTENDED } from '../lib/updates.js'
-import { boardConversations, groupByBoard, parseReply, replyDefinition, signalDefinition } from '../client/src/updates.js'
+import { boardConversations, parseReply, replyDefinition, signalDefinition } from '../client/src/updates.js'
 import { createUpdatesHandler } from '../lib/route.js'
 import { createStore } from '../lib/store.js'
 import { exec, tempHome } from './helpers.mjs'
@@ -109,7 +109,7 @@ test('the chat card reads back exactly what replyPrompt sends, and claims nothin
   assert.deepEqual(signalDefinition.start({}, { event: claim }), { seq: 1, time: 2, id: 'U5', title: thread.title, action: 'claimed' })
 })
 
-test('a thread keeps the board it was written on; an older one takes its session\'s board; groups keep order, no board last', async () => {
+test('a thread keeps the board it was written on; an older one takes its session\'s board', async () => {
   const { updates } = await make()
   const boards = { a: 'shop', b: undefined }
   const tool = createUpdatesTool(updates, createAsks({ updates, store: { readBinding: async (id) => boards[id] } }))
@@ -121,7 +121,6 @@ test('a thread keeps the board it was written on; an older one takes its session
   assert.deepEqual((await read()).map((t) => [t.id, t.board]), [['U2', 'shop'], ['U1', undefined]])
   boards.b = 'late'
   assert.equal((await read())[1].board, 'late')
-  assert.deepEqual(groupByBoard([{ id: 1 }, { id: 2, board: 'x' }, { id: 3, board: 'y' }, { id: 4, board: 'x' }]).map((g) => [g.board, g.threads.map((t) => t.id)]), [['x', [2, 4]], ['y', [3]], [undefined, [1]]])
 })
 
 test('a board lists the sessions that have it open or wrote on it, last updated first, without subagents or unlisted ones', async () => {

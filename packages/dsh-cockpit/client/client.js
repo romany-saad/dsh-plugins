@@ -681,7 +681,7 @@ return { parentLoops, placement, treeOrder, boardFlags, flagText, problems, wait
 const INBOX_STATES = ['open', 'refined', 'dropped']
 
 /** Every inbox item field, in the order the file stores them. */
-const INBOX_FIELDS = ['id', 'text', 'state', 'source', 'note', 'refinedInto', 'refinedWith', 'addedAt', 'updatedAt', 'clearedAt']
+const INBOX_FIELDS = ['id', 'text', 'state', 'source', 'sessionId', 'note', 'refinedInto', 'refinedWith', 'addedAt', 'updatedAt', 'clearedAt']
 
 /** The board's inbox; a board without one, or a hand-written one that is not a list, has none. */
 const inboxOf = (board) => (Array.isArray(board?.inbox) ? board.inbox.filter((i) => i && typeof i === 'object' && typeof i.id === 'string') : [])
@@ -1350,15 +1350,9 @@ const UPDATES_CSS = [
   '.dshc-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--dshc-border)}',
   '.dshc-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dshc-s);white-space:nowrap}',
   '.dshc-switch[data-on]{color:var(--dshc-p);font-weight:500}',
-  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}.dshc-bh .dshc-n,[data-updates-badge]{margin:0}',
+  '.dshc-n{margin-left:5px;color:var(--dshc-warn);font-weight:500}.dshc-n.dshc-nq{color:var(--dshc-s);font-weight:400}[data-updates-badge]{margin:0}',
   '.dshc-uptools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 12px 0}',
-  '.dshc-page{max-width:760px;margin:0 auto;padding:24px 16px}',
-  '.dshc-page h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
-  '.dshc-global{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 12px 8px;padding:12px;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px)}',
-  '.dshc-global strong{display:block;font-weight:500}.dshc-global span{color:var(--dshc-s);font-size:12px;line-height:16px}',
   '.dshc-bgroup{display:flex;flex-direction:column;gap:8px}.dshc-bgroup+.dshc-bgroup{margin-top:12px}',
-  '.dshc-bh{display:flex;align-items:baseline;gap:6px;margin:0;font-size:13px;line-height:20px;font-weight:600;overflow-wrap:anywhere}.dshc-bh .dshc-n{font-size:12px}',
-  '.dshc-bs{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:-6px;font-size:12px;line-height:16px}.dshc-bs:empty{display:none}',
   // With the agent: the words say it, in DSH's info blue, beside a still mark, as the card's light already moves.
   '.dshc-with{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding-right:2px;font-size:12px;line-height:16px;font-weight:500;color:color-mix(in srgb,var(--dshc-info) 70%,var(--dshc-p));white-space:nowrap}',
   '.dshc-tag-info [data-state=ongoing]{flex:none;color:inherit}',
@@ -1415,24 +1409,30 @@ function parseReply(text) {
   const m = /^My reply to update (U\d+) \("([^\n]*)"\):\n\n([^]*)\n\n\((?:Answer in that thread|Before this turn ends)[^\n]*\)$/.exec(text)
   return m ? { id: m[1], title: m[2], text: m[3] } : null
 }
-const replyOf = (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user' && event.data.content?.length === 1 && event.data.content[0].type === 'text'
-  ? parseReply(event.data.content[0].text) : null)
-/** Claims those messages in the chat, as DSH's own question replies are claimed, so they draw as a card. */
-const REPLY_NODE = 'cockpit-update-reply'
-const replyDefinition = {
-  kind: REPLY_NODE,
-  target: 'chat',
-  match: (event) => (replyOf(event) ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
-  start: (_context, { event }) => ({ seq: event.seq, time: event.time, ...replyOf(event) }),
-  update: (context) => context.state,
-  buildViewNode: (context) => {
-    if (context.state === undefined) return null
-    const { seq, ...data } = context.state
-    const location = context.start?.location ?? { kind: 'unresolved' }
-    return { key: context.key, kind: REPLY_NODE, id: context.id, target: 'chat', anchorSeq: seq, location,
-      groupTree: location.kind === 'step' && location.step.step === 1 ? 'exchange' : 'input', visibility: 'visible', data }
-  },
+/**
+ * Claims the user's messages that parse() reads, as DSH's own question replies are claimed, so they draw as a card in the chat.
+ * parse takes the message's text and returns the card's data, or null for any other message.
+ */
+function messageCard(kind, parse) {
+  const read = (event) => (event.type === 'user/message' && event.surfaceOp === 'append' && event.data.source?.kind === 'user' && event.data.content?.length === 1 && event.data.content[0].type === 'text'
+    ? parse(event.data.content[0].text) : null)
+  return {
+    kind,
+    target: 'chat',
+    match: (event) => (read(event) ? { id: String(event.data.id), role: 'start', exclusive: true } : null),
+    start: (_context, { event }) => ({ seq: event.seq, time: event.time, ...read(event) }),
+    update: (context) => context.state,
+    buildViewNode: (context) => {
+      if (context.state === undefined) return null
+      const { seq, ...data } = context.state
+      const location = context.start?.location ?? { kind: 'unresolved' }
+      return { key: context.key, kind, id: context.id, target: 'chat', anchorSeq: seq, location,
+        groupTree: location.kind === 'step' && location.step.step === 1 ? 'exchange' : 'input', visibility: 'visible', data }
+    },
+  }
 }
+const REPLY_NODE = 'cockpit-update-reply'
+const replyDefinition = messageCard(REPLY_NODE, parseReply)
 
 /** A resolved or reopened thread (claimMessage and signalMessage in lib/updates.js), drawn as one line in the chat. */
 const SIGNAL_NODE = 'cockpit-update-signal'
@@ -1476,15 +1476,6 @@ function orderThreads(threads, sessionId) {
   return [...threads].sort((a, b) => rank(a) - rank(b) || posted(b) - posted(a))
 }
 
-/** Threads by the board they come from, in the given order; the ones without a board last. */
-function groupByBoard(threads) {
-  const groups = new Map()
-  for (const t of threads) groups.set(t.board, [...(groups.get(t.board) || []), t])
-  const loose = groups.get(undefined)
-  groups.delete(undefined)
-  return [...[...groups].map(([board, list]) => ({ board, threads: list })), ...(loose ? [{ board: undefined, threads: loose }] : [])]
-}
-
 /** The conversations of a board: the ones DSH lists, without subagents, last updated first. */
 const boardConversations = (ids, sessions) => (ids || []).filter((id) => sessions[id] && sessions[id].origin !== 'subagent').sort((a, b) => (sessions[b].updatedAt || 0) - (sessions[a].updatedAt || 0))
 
@@ -1522,7 +1513,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
       const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, ...body }) })
       const answer = await res.json().catch(() => ({}))
       // A refused answer brings the threads too: the one it was for says why.
-      const data = res.ok ? answer : answer.view
+      const data = res.ok && answer.threads ? answer : answer.view
       if (data) {
         // Drop an answer already on its way: it may be older than this change.
         f.run += 1
@@ -1533,6 +1524,7 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
         for (const other of feeds.values()) if (other !== f && other.subs.size) other.load()
       }
       if (!res.ok) throw new Error(answer.error || 'HTTP ' + res.status)
+      return answer
     }
     f.load = load
     feeds.set(sessionId, f)
@@ -1561,11 +1553,11 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
         : h('input', { type: 'checkbox', role: 'switch', checked, disabled, 'aria-label': label, onChange: (e) => change(e.target.checked) }))
   }
 
-  /** How many updates are on the user's list: orange when one of them asks for something, grey when all are news. */
-  function UpdateCount({ threads, ...props }) {
-    const n = threads.filter(threadWaits).length
+  /** How many updates are on the user's list: orange when one of them asks for something, grey when all are news. waiting: sessions that wait for an approval, in HQ. */
+  function UpdateCount({ threads, waiting = 0, ...props }) {
+    const n = threads.filter(threadWaits).length + waiting
     if (!n) return null
-    const asks = threads.filter(isAsk).length
+    const asks = threads.filter(isAsk).length + waiting
     const words = n + ' open, ' + (asks ? asks + (asks === 1 ? ' needs you' : ' need you') : 'only news')
     return h('span', { ...props, className: asks ? 'dshc-n' : 'dshc-n dshc-nq', 'data-open-updates': n, role: 'img', title: words, 'aria-label': ' ' + words }, n)
   }
@@ -1640,22 +1632,14 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
       withAgent(t) ? h('span', { className: 'dshc-light', 'aria-hidden': true, ref: light, style: { '--n': Number(t.id.slice(1)) } }, h('i'), h('i'), h('i'), h('i')) : null)
   }
 
-  /** The threads of one session, or of every session (no sessionId), the open ones first. */
-  function UpdatesView({ data, error, act, sessionId, now, titles, sessions, openSession, openPage }) {
+  /** The threads of one session, the open ones first. */
+  function UpdatesView({ data, error, act, sessionId, now, openPage }) {
     const [showDone, setShowDone] = React.useState(false)
     if (!data) return h('p', { className: 'dshc-msg', role: error ? 'alert' : undefined }, error ? 'Updates unavailable: ' + error : 'Loading updates…')
-    const mine = data.threads.filter((t) => sessionId === undefined || t.sessionId === sessionId)
+    const mine = data.threads.filter((t) => t.sessionId === sessionId)
     const open = orderThreads(mine.filter((t) => t.state === 'open'), sessionId)
     const done = mine.filter((t) => t.state !== 'open')
-    const card = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: sessionId !== undefined ? undefined : t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed',
-      openSession: sessionId === undefined && t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
-    // HQ groups by board; one session's list needs none.
-    const cards = (list) => (sessionId === undefined && data.boardSessions
-      ? groupByBoard(list).map((g) => h('section', { key: 'b:' + (g.board ?? ''), className: 'dshc-bgroup', 'data-board': g.board ?? '', 'aria-label': g.board ?? 'No board' },
-        h('h2', { className: 'dshc-bh' }, g.board ?? 'No board', g.threads[0].state === 'open' ? h(UpdateCount, { threads: g.threads }) : h('span', { className: 'dshc-n dshc-nq', title: g.threads.length + ' resolved' }, g.threads.length)),
-        g.board === undefined ? null : h('div', { className: 'dshc-bs' }, boardConversations(data.boardSessions[g.board], sessions).map((id) => h('button', { key: id, type: 'button', className: 'dshc-uplink', 'data-conversation': id, title: 'Open this conversation, last updated ' + whenText(new Date(sessions[id].updatedAt).toISOString(), now), onClick: () => openSession(id) }, titles[id] || 'Untitled session'))),
-        g.threads.map(card)))
-      : list.map(card))
+    const cards = (list) => list.map((t) => h(Thread, { key: t.id, t, now, act }))
     return h('div', { 'data-updates': '' },
       openPage ? h('div', { className: 'dshc-uptools' }, h('button', { type: 'button', className: 'dshc-uplink', 'data-all-updates': '', onClick: openPage }, 'All sessions in HQ ›')) : null,
       error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
@@ -1663,25 +1647,6 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
         open.length ? cards(open) : h('p', { className: 'dshc-agnote' }, 'Nothing needs you.'),
         done.length ? h('button', { type: 'button', className: 'dshc-done-h', 'aria-expanded': showDone, onClick: () => setShowDone(!showDone) }, chevIcon(showDone), 'Resolved ' + done.length) : null,
         showDone ? cards(done) : null))
-  }
-
-  /** The page behind the sidebar's HQ entry: the switch for all sessions, and every session's threads. */
-  function UpdatesPage({ now, titles, sessions, openSession }) {
-    const { data, error, act } = useUpdates('')
-    return h('div', { className: 'dshc-page', 'data-updates-page': '' },
-      h('h1', null, 'HQ'),
-      data ? h('section', { className: 'dshc-global', 'aria-label': 'Unattended' },
-        h('div', null, h('strong', null, 'All sessions unattended'),
-          h('span', null, data.unattendedAll ? 'On: the agents\' news and questions come here. What you ask in a chat is answered in that chat.' : 'Off: each session follows the switch on its own Board tab.')),
-        h(Toggle, { bare: true, label: 'All sessions unattended', checked: data.unattendedAll, onChange: (on) => act({ action: 'unattended', all: true, on }) })) : null,
-      h(UpdatesView, { data, error, act, now, titles, sessions, openSession }))
-  }
-
-  /** The sidebar entry's count: threads on the user's list, in every session. */
-  function UpdatesBadge() {
-    const { data } = useUpdates('')
-    // The attribute of the tool cards gives it the plugin's colours, outside the Board tab.
-    return data ? h(UpdateCount, { threads: data.threads, 'data-updates-badge': '', 'data-dsh-cockpit-card': '' }) : null
   }
 
   /** Your reply to an update, in the chat: which update, then only what you wrote. */
@@ -1721,10 +1686,292 @@ function makeUpdates(React, { primitives, whenText, chevIcon, url, pollMs, Comma
         need ? h('span', { className: 'dshc-ic' }, warnIcon()) : null,
         h('span', { className: 'dshc-focus dshc-trunc' }, mode, mode && need + rest ? ' · ' : '', need ? h('span', { className: 'dshc-need' }, need) : null, rest), h('span', { className: 'dshc-go' }, 'Updates ›')))
   }
-  return { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine }
+  return { useUpdates, want, spinner, Toggle, Thread, UpdateCount, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine }
 }
 
-return { holdLight, UPDATES_CSS, parseReply, REPLY_NODE, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, threadWaits, isAsk, openThreads, readView, boardAsks, agentWait, withAsks, orderThreads, groupByBoard, boardConversations, makeUpdates }
+return { holdLight, UPDATES_CSS, parseReply, messageCard, REPLY_NODE, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, threadWaits, isAsk, openThreads, readView, boardAsks, agentWait, withAsks, orderThreads, boardConversations, makeUpdates }
+})(),
+"./hq.js": (() => {
+// HQ, the left sidebar's page: the updates and the open ideas of every board,
+// by project. An import-free module (client/build.mjs inlines it); the host's
+// half is lib/hq.js, and the cards and counts come from makeUpdates.
+const HQ_CSS = [
+  '.dshc-hq{container:dshc-hq/inline-size;padding:24px 16px}.dshc-hqin{max-width:1028px;margin:0 auto}.dshc-hqin h1{margin:0 12px 12px;font-size:20px;line-height:28px;font-weight:600}',
+  '.dshc-hqbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 12px 20px}',
+  '.dshc-hqbar .dshc-vsw button{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;font-size:13px}.dshc-hqbar .dshc-n,.dshc-pjh .dshc-n,.dshc-bline>.dshc-n{margin:0}',
+  '.dshc-pi{display:inline-flex;flex:none;width:14px;height:14px}.dshc-pi svg{width:14px;height:14px}',
+  '.dshc-hqgrid{display:grid;grid-template-columns:224px minmax(0,1fr);gap:0 24px;padding:0 12px 24px 4px}.dshc-hqmain{display:flex;flex-direction:column;gap:28px;min-width:0}',
+  // The projects: a name and two fixed columns of numbers, under the icons that say what they count.
+  '.dshc-pl{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}',
+  '.dshc-pl button{display:flex;flex:none;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;color:var(--dshc-p);text-align:left;cursor:pointer}',
+  '.dshc-pl button:hover{background:var(--dshc-l1)}.dshc-pl button[aria-current]{background:var(--dshc-l2);font-weight:500}.dshc-pl .dshc-trunc,.dshc-pmi .dshc-trunc{flex:1}',
+  '.dshc-plh{display:flex;justify-content:flex-end;padding:0 8px 2px}',
+  '.dshc-pp{display:inline-flex;flex:none;gap:8px}.dshc-pc{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;width:24px;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dshc-s)}.dshc-pc[data-ask]{color:var(--dshc-warn);font-weight:500}',
+  '.dshc-plm{display:none;margin-bottom:16px}.dshc-plb{display:flex;align-items:center;gap:10px;max-width:100%;height:36px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;font-weight:500;color:var(--dshc-p);cursor:pointer}.dshc-plb>svg{flex:none}.dshc-plb .dshc-pc{width:auto}',
+  '.dshc-pmi{display:flex;align-items:center;gap:12px;width:min(244px,70vw)}',
+  '.dshc-pj{display:flex;flex-direction:column;gap:20px}.dshc-pjh{display:flex;align-items:center;gap:8px;margin:0;padding-bottom:8px;border-bottom:1px solid var(--dshc-border);font-size:15px;line-height:22px;font-weight:600}.dshc-pjh svg{flex:none}.dshc-pjh .dshc-n{font-size:13px}',
+  '.dshc-pj .dshc-bgroup+.dshc-bgroup{margin-top:0}',
+  // A board's line: its name, its count, and as many of its conversations as fit.
+  '.dshc-bline{display:flex;align-items:baseline;gap:6px;min-width:0;line-height:20px}.dshc-bname{flex:0 1 auto;min-width:0;max-width:60%;margin:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dshc-bline>.dshc-n{font-size:12px}',
+  '.dshc-alldone{display:inline-flex;flex:none;align-items:baseline;gap:4px;margin-left:4px;font-size:12px;line-height:16px;color:var(--dshc-s)}.dshc-alldone svg{align-self:center;color:var(--dshc-ok-mark)}',
+  '.dshc-cvs{position:relative;display:flex;flex:1;align-items:baseline;gap:12px;min-width:0;margin-left:10px;font-size:12px;line-height:16px;white-space:nowrap}.dshc-cvm{position:absolute;visibility:hidden;display:flex;gap:12px;width:0;height:0;overflow:hidden}.dshc-cv{flex:none;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.dshc-cvmore{padding:0 6px;border:0;border-radius:6px;background:var(--dshc-l2);font:inherit;color:var(--dshc-s);cursor:pointer}.dshc-cvlist{max-width:340px}',
+  '.dshc-ideas{list-style:none;margin:0;padding:0;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);overflow:hidden}.dshc-idea{padding:8px 8px 8px 12px}.dshc-idea+.dshc-idea{border-top:1px solid var(--dshc-border)}',
+  '.dshc-ideat{padding-right:4px;font-size:13px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}.dshc-idean{margin-top:4px;padding-inline-start:8px;border-inline-start:2px solid var(--dshc-border);font-size:12px;line-height:18px;color:var(--dshc-s);overflow-wrap:anywhere}',
+  '.dshc-ideaf{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;margin-top:4px;font-size:12px;line-height:16px;color:var(--dshc-s)}.dshc-ideaa{display:flex;gap:6px;margin-left:auto}.dshc-quiet{border-color:transparent;color:var(--dshc-s)}',
+  '.dshc-idea[data-dropped] .dshc-ideat{color:var(--dshc-s);text-decoration:line-through;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dshc-idea .dshc-uperr{padding:4px 0 0}',
+  // A session that waits for an approval: orange, as an update that needs the user.
+  '.dshc-waits{display:flex;flex-direction:column;gap:8px}.dshc-wait{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 12px;border:1px solid var(--dshc-warn-mark);border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;line-height:20px;color:var(--dshc-p);text-align:left;cursor:pointer}.dshc-wait:hover{background:var(--dshc-l1)}.dshc-wait svg{flex:none;color:var(--dshc-warn-mark)}.dshc-wait b{font-weight:500}.dshc-wait>span:nth-of-type(2){flex:1;min-width:0;overflow-wrap:anywhere}.dshc-wait .dshc-go{color:var(--dshc-s);font-size:12px}',
+  '.dshc-unl{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:22px}',
+  '.dshc-rf-note{margin-top:6px;font-size:var(--dsh-content-font-size-secondary,13px);line-height:20px;color:var(--dsw-alias-label-secondary)}',
+  '.dshc-rf-more{display:flex;align-items:center;gap:4px;margin:8px 0 0 -3px;padding:0;border:0;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer}',
+  '.dshc-rf-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:12px;line-height:18px}.dshc-rf-dl dt{color:var(--dsw-alias-label-secondary)}.dshc-rf-dl dd{margin:0}',
+  '@container dshc-hq (max-width:720px){.dshc-hqgrid{display:block;padding:0 12px 24px}.dshc-pl{display:none}.dshc-plm{display:block}}',
+].join('\n')
+
+/** The opening message of a session started with Refine in HQ (refinePrompt in lib/hq.js); null for any other text. */
+function parseRefine(text) {
+  const m = /^Refine idea (i\d+) from the Inbox of the board "([^\n]*)" with the cockpit-refine skill:\n\n([^]*)\n\nContext:\n((?:- [^\n]*\n?)+)$/.exec(text)
+  if (!m) return null
+  const note = /^([^]*)\n\nNote: ([^\n]*)$/.exec(m[3])
+  // DSH turns the mention of a session into its plain name once the agent has the copy.
+  const plain = (l) => l.replace(/@\[((?:\\.|[^\]\\])*)\]\(dsh-session:[^)]*\)/g, (_, name) => '@' + name.replace(/\\(.)/g, '$1'))
+  return { id: m[1], board: m[2], text: note ? note[1] : m[3], ...(note ? { note: note[2] } : {}), rows: m[4].trim().split('\n').map((l) => /^- ([^:]*): (.*)$/.exec(plain(l))).filter(Boolean).map((r) => [r[1], r[2]]) }
+}
+
+const NONE = ''
+/**
+ * What the page draws: one entry per project, in the host's order, each with its boards in that order.
+ * An older host sends no hq: then every update is in one unnamed project, and there are no ideas.
+ */
+function hqModel(data, { threadWaits, isAsk }) {
+  const hq = data.hq || { projects: [{ id: NONE, name: 'No project' }], boards: [], threads: {}, waiting: [] }
+  const boards = new Map(hq.boards.map((b) => [b.key, b]))
+  const groups = new Map(hq.projects.map((p) => [p.id, { ...p, boards: new Map(), waiting: [], resolved: [] }]))
+  const group = (id) => { if (!groups.has(id)) groups.set(id, { id, name: id || 'No project', boards: new Map(), waiting: [], resolved: [] }); return groups.get(id) }
+  const board = (p, key) => { if (!p.boards.has(key)) p.boards.set(key, { key, items: [], sessions: [], ...boards.get(key), threads: [] }); return p.boards.get(key) }
+  for (const b of hq.boards) board(group(b.project ?? NONE), b.key)
+  for (const t of data.threads) {
+    const p = group((boards.has(t.board) ? boards.get(t.board).project : (hq.threads || {})[t.id]) ?? NONE)
+    if (t.state === 'open') board(p, t.board).threads.push(t)
+    else p.resolved.push(t)
+  }
+  for (const w of hq.waiting) group(w.project ?? NONE).waiting.push(w)
+  const projects = [...groups.values()].map((p) => {
+    // The updates without a board come last.
+    const list = [...p.boards.values()].sort((a, b) => (a.key === undefined) - (b.key === undefined))
+    const threads = list.flatMap((b) => b.threads)
+    return { ...p, boards: list,
+      up: threads.filter(threadWaits).length + p.waiting.length,
+      asks: threads.filter(isAsk).length + p.waiting.length,
+      ideas: list.reduce((n, b) => n + b.items.filter((i) => i.dropped === undefined).length, 0),
+      shown: Boolean(threads.length || p.waiting.length || list.some((b) => b.items.length)) }
+  })
+  return { projects, all: projects.reduce((s, p) => ({ up: s.up + p.up, asks: s.asks + p.asks, ideas: s.ideas + p.ideas }), { up: 0, asks: 0, ideas: 0 }) }
+}
+
+const ideaAge = (iso, now) => {
+  const d = Math.floor((now - Date.parse(iso)) / 864e5)
+  return !(d >= 0) ? (d < 0 ? 'today' : '') : d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 14 ? d + ' days ago' : d < 60 ? Math.floor(d / 7) + ' weeks ago' : Math.floor(d / 30) + ' months ago'
+}
+
+const CHOICE = 'dsh-cockpit.hq.project'
+function readChoice() { try { const c = JSON.parse(localStorage.getItem(CHOICE)); return c && typeof c.id === 'string' ? c : null } catch { return null } }
+function keepChoice(c) { try { if (c) localStorage.setItem(CHOICE, JSON.stringify(c)); else localStorage.removeItem(CHOICE) } catch {} }
+
+function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, rules }) {
+  const h = React.createElement
+  const { useUpdates, Toggle, Thread, UpdateCount } = ui
+  const { boardConversations, orderThreads } = rules
+  const host = (name) => (primitives() || {})[name]
+  const icon = (name, size = 16) => { const I = host(name); return I ? h(I, { size }) : null }
+  const mail = () => h('span', { className: 'dshc-pi', 'aria-hidden': true }, icon('IconMailUnreadOutlineRegular', 14))
+  const tray = () => h('span', { className: 'dshc-pi', 'aria-hidden': true }, trayIcon())
+  const count = (n, one) => n + ' ' + one + (n === 1 ? '' : 's')
+  const upWords = (c) => count(c.up, 'update') + ', ' + (c.asks ? c.asks + (c.asks === 1 ? ' needs you' : ' need you') : 'only news')
+  const inWords = (c) => count(c.ideas, 'idea') + ' in the inbox'
+  const short = (n) => (n > 99 ? '99+' : n)
+
+  /** A project's two numbers, in fixed columns; nothing stands for zero. */
+  function Pair({ c, icons }) {
+    const one = (n, words, ask, i) => h('span', { className: 'dshc-pc', 'data-ask': ask ? '' : undefined, ...(n ? { role: 'img', title: words, 'aria-label': ' ' + words } : {}) }, n ? [icons ? h('span', { key: 'i', className: 'dshc-pi' }, i) : null, short(n)] : null)
+    return h('span', { className: 'dshc-pp' }, one(c.up, upWords(c), c.asks, mail()), one(c.ideas, inWords(c), false, tray()))
+  }
+  const Heads = () => h('span', { className: 'dshc-pp' }, h('span', { className: 'dshc-pc', title: 'Updates' }, mail()), h('span', { className: 'dshc-pc', title: 'Ideas in the inbox' }, tray()))
+
+  /** A board's conversations, latest first: as many as fit on its line, the rest in a menu. */
+  function Links({ ids, titles, openSession }) {
+    const box = React.useRef(null)
+    const [n, setN] = React.useState(ids.length)
+    const [open, setOpen] = React.useState(false)
+    const names = ids.map((id) => titles[id] || 'Untitled session')
+    React.useLayoutEffect(() => {
+      const el = box.current
+      if (!el || typeof ResizeObserver === 'undefined') return undefined
+      const fit = () => {
+        const widths = [...el.querySelectorAll('[data-measure]')].map((x) => x.getBoundingClientRect().width)
+        let used = 0, k = 0
+        while (k < widths.length) {
+          const next = used + (k ? 12 : 0) + widths[k]
+          // Room for "+12" unless this is the last one.
+          if (next + (k + 1 < widths.length ? 46 : 0) > el.clientWidth) break
+          used = next
+          k += 1
+        }
+        setN(k)
+      }
+      fit()
+      const observer = new ResizeObserver(fit)
+      observer.observe(el)
+      return () => observer.disconnect()
+    }, [names.join('\n')])
+    const link = (id, i, measure) => h('button', { key: (measure ? 'm' : '') + id, type: 'button', className: 'dshc-uplink dshc-cv', title: names[i], ...(measure ? { 'data-measure': '', tabIndex: -1 } : { 'data-conversation': id, onClick: () => openSession(id) }) }, names[i])
+    const Menu = host('Menu')
+    const rest = ids.length - n
+    const more = count(rest, n ? 'more conversation' : 'conversation')
+    return h('span', { className: 'dshc-cvs', ref: box }, h('span', { className: 'dshc-cvm', 'aria-hidden': true }, ids.map((id, i) => link(id, i, true))),
+      ids.slice(0, n).map((id, i) => link(id, i)),
+      rest > 0 && Menu ? h(Menu, { open, onClose: () => setOpen(false), onSelect: (id) => { setOpen(false); openSession(id) }, align: 'end', compact: true, maxVisibleRows: 10, listClassName: 'dshc-cvlist',
+        items: ids.slice(n).map((id, i) => ({ id, label: names[n + i] })),
+        anchor: h('button', { type: 'button', className: 'dshc-cvmore', 'aria-haspopup': 'menu', 'aria-expanded': open, title: more, 'aria-label': more, onClick: () => setOpen(!open) }, n ? '+' + rest : more) }) : null)
+  }
+
+  function BoardLine({ b, sessions, titles, openSession, counted, done }) {
+    return h('div', { className: 'dshc-bline' }, h('h3', { className: 'dshc-bname', title: b.key }, b.key ?? 'No board'), counted,
+      done && b.total > 0 && b.done === b.total ? h('span', { className: 'dshc-alldone', title: 'Every step of this board is done, so nobody may open it again' }, icon('IconCheckCircleOutlineRegular', 12), b.total === 1 ? 'Its step is done' : 'All ' + b.total + ' steps done') : null,
+      b.key === undefined ? null : h(Links, { ids: boardConversations(b.sessions, sessions), titles, openSession }))
+  }
+
+  /** One open idea; a dropped one stays a moment with Undo. */
+  function Idea({ i, board, now, act, refine, canRefine }) {
+    const [busy, setBusy] = React.useState('')
+    const [error, setError] = React.useState('')
+    const run = async (what, fn) => {
+      setBusy(what)
+      setError('')
+      try { await fn() } catch (e) { setError(e.message) }
+      setBusy('')
+    }
+    const button = (label, quiet, onClick, title) => h('button', { type: 'button', className: 'dshc-btn' + (quiet ? ' dshc-quiet' : ''), disabled: Boolean(busy), onClick, title }, label)
+    const dropped = i.dropped !== undefined
+    return h('li', { className: 'dshc-idea', 'data-idea': board + ' ' + i.id, 'data-dropped': dropped ? '' : undefined },
+      h('div', { className: 'dshc-ideat', dir: 'auto' }, i.text),
+      i.note && !dropped ? h('div', { className: 'dshc-idean', dir: 'auto' }, i.note) : null,
+      h('div', { className: 'dshc-ideaf' }, h('span', null, [i.id, dropped ? 'dropped' : ideaAge(i.addedAt, now)].filter(Boolean).join(' · ')),
+        h('span', { className: 'dshc-ideaa' }, dropped ? button('Undo', false, () => run('undo', () => act({ action: 'undrop', board, item: i.id })))
+          : [h(React.Fragment, { key: 'd' }, button('Drop', true, () => run('drop', () => act({ action: 'drop', board, item: i.id })), 'It will not be done. It stays on the board as dropped.')),
+            canRefine ? h(React.Fragment, { key: 'r' }, button(busy === 'refine' ? 'Starting…' : 'Refine in new session', false, () => run('refine', () => refine(board, i.id)), 'Open a new session in this project that turns the idea into steps with you')) : null])),
+      error ? h('p', { className: 'dshc-uperr', role: 'alert' }, error) : null)
+  }
+
+  /** "<session> is waiting for your approval", from DSH's own pending requests. */
+  function Wait({ w, titles, openSession }) {
+    return h('button', { type: 'button', className: 'dshc-wait', 'data-waiting-session': w.sessionId, onClick: () => openSession(w.sessionId) }, h('span', { className: 'dshc-pi' }, warnIcon()),
+      h('span', null, h('b', null, titles[w.sessionId] || 'Untitled session'), ' is waiting for your ' + w.kind), h('span', { className: 'dshc-go' }, 'Open ›'))
+  }
+
+  const TITLE = 'Turn on unattended for all sessions?'
+  function AllDialog({ open, own, close, confirm }) {
+    const Modal = host('Modal'), Button = host('Button')
+    if (!Modal || !Button) return null
+    return h(Modal, { open, onClose: close, title: TITLE, closeLabel: 'Close',
+      footer: h(React.Fragment, null, h(Button, { variant: 'outline', onClick: close }, 'Cancel'), h(Button, { variant: 'primary', 'data-modal-autofocus': '', onClick: confirm }, 'Turn on for all')) },
+    h('ul', { className: 'dshc-unl' },
+      h('li', null, 'In every session, new ones too, agents put news and questions in Updates and do not stop to wait for you.'),
+      h('li', null, 'What you ask in a chat is still answered in that chat.'),
+      h('li', null, 'Approvals do not change: they still wait for you in their session. HQ lists the sessions that wait.'),
+      h('li', null, 'When you turn this off, sessions go back to how they were.' + (own ? ' The ' + (own === 1 ? 'one' : own) + ' you switched on ' + (own === 1 ? 'by itself stays' : 'one by one stay') + ' on.' : ''))))
+  }
+
+  function HqPage({ now, titles, sessions, openSession }) {
+    const { data, error, act } = useUpdates('')
+    const [tab, setTab] = React.useState('updates')
+    const [chosen, setChosen] = React.useState(readChoice)
+    const [showDone, setShowDone] = React.useState(false)
+    const [asking, setAsking] = React.useState(false)
+    const [picking, setPicking] = React.useState(false)
+    if (!data) return h('div', { className: 'dshc-hq', 'data-updates-page': '' }, h('div', { className: 'dshc-hqin' }, h('h1', null, 'HQ'), h('p', { className: 'dshc-msg', role: error ? 'alert' : undefined }, error ? 'HQ unavailable: ' + error : 'Loading…')))
+    const { projects, all } = hqModel(data, rules)
+    const choose = (c) => { setChosen(c); keepChoice(c); setPicking(false) }
+    // A chosen project with nothing left keeps its row, so the choice can be seen and changed.
+    const known = chosen && (projects.find((p) => p.id === chosen.id) || { ...chosen, up: 0, asks: 0, ideas: 0, boards: [], waiting: [], resolved: [] })
+    const rows = projects.filter((p) => p.shown || (known && p.id === known.id))
+    if (known && !rows.some((p) => p.id === known.id)) rows.push(known)
+    const shown = known ? [known] : rows
+    const named = Boolean(data.hq)
+    const entries = [{ name: 'Show all', ...all }, ...(named ? rows : [])]
+    const key = (e) => (e.id === undefined ? 'all' : 'p' + e.id)
+    const current = known ? key(known) : 'all'
+    const pick = (e) => choose(e.id === undefined ? null : { id: e.id, name: e.name })
+    const own = ((data.hq || {}).unattended || []).filter((id) => sessions[id]).length
+    const turn = (on) => act({ action: 'unattended', all: true, on })
+    const Menu = host('Menu')
+    const resolved = shown.flatMap((p) => p.resolved)
+    const waits = tab === 'updates' ? shown.flatMap((p) => p.waiting) : []
+    const thread = (t) => h(Thread, { key: t.id, t, now, act, sessionTitle: t.sessionId in titles ? titles[t.sessionId] || 'Untitled session' : 'Session no longer listed', openSession: t.sessionId in titles ? () => openSession(t.sessionId) : undefined })
+    const refine = async (board, item) => {
+      const b = data.hq.boards.find((x) => x.key === board)
+      const made = await act({ action: 'refine', board, item, conversations: boardConversations(b.sessions, sessions).slice(0, 12) })
+      if (made && made.sessionId) openSession(made.sessionId)
+    }
+    const tabButton = (value, i, label, n, words, ask) => h('button', { type: 'button', 'aria-pressed': tab === value, 'data-hq-tab': value, onClick: () => setTab(value) }, i, label, n ? h('span', { className: ask ? 'dshc-n' : 'dshc-n dshc-nq', role: 'img', title: words, 'aria-label': ' ' + words }, n) : null)
+    const body = shown.map((p) => {
+      const boards = p.boards.filter((b) => (tab === 'updates' ? b.threads.length : b.items.length))
+      if (!boards.length) return null
+      return h('section', { key: 'p' + p.id, className: 'dshc-pj', 'data-project': p.name, 'aria-label': p.name },
+        known || !named ? null : h('h2', { className: 'dshc-pjh', title: p.id }, icon('IconFolderOpenOutlineRegular'), h('span', { className: 'dshc-trunc' }, p.name),
+          tab === 'updates' ? h(UpdateCount, { threads: boards.flatMap((b) => b.threads), waiting: p.waiting.length }) : p.ideas ? h('span', { className: 'dshc-n dshc-nq', title: inWords(p) }, p.ideas) : null),
+        boards.map((b) => h('section', { key: 'b' + (b.key ?? ''), className: 'dshc-bgroup', 'data-board': b.key ?? '', 'aria-label': b.key ?? 'No board' },
+          h(BoardLine, { b, sessions, titles, openSession, done: tab === 'inbox', counted: tab === 'updates' ? h(UpdateCount, { threads: b.threads }) : h('span', { className: 'dshc-n dshc-nq' }, b.items.filter((i) => i.dropped === undefined).length || '') }),
+          tab === 'updates' ? orderThreads(b.threads).map(thread)
+            : h('ul', { className: 'dshc-ideas' }, b.items.map((i) => h(Idea, { key: i.id, i, board: b.key, now, act, refine, canRefine: data.hq.canRefine }))))))
+    }).filter(Boolean)
+    return h('div', { className: 'dshc-hq', 'data-updates-page': '' }, h('div', { className: 'dshc-hqin' },
+      h('h1', null, 'HQ'),
+      h('div', { className: 'dshc-hqbar' },
+        h('span', { className: 'dshc-vsw', role: 'group', 'aria-label': 'HQ' }, tabButton('updates', mail(), 'Updates', all.up, upWords(all), all.asks), tabButton('inbox', tray(), 'Inbox', all.ideas, inWords(all))),
+        h(Toggle, { label: 'All sessions unattended', checked: Boolean(data.unattendedAll), title: data.unattendedAll ? 'On: the agents\' news and questions come here' : 'For when you are not following the chats: every agent puts news and questions here',
+          onChange: (on) => (on && host('Modal') && host('Button') ? setAsking(true) : turn(on)) })),
+      error ? h('p', { className: 'dshc-msg dshc-err', role: 'alert' }, error) : null,
+      h('div', { className: 'dshc-hqgrid' },
+        h('nav', { className: 'dshc-pl', 'aria-label': 'Projects' }, h('div', { className: 'dshc-plh' }, h(Heads)),
+          entries.map((e) => h('button', { key: key(e), type: 'button', 'aria-current': key(e) === current ? 'true' : undefined, 'data-pick': e.name, onClick: () => pick(e) }, h('span', { className: 'dshc-trunc', title: e.id || e.name }, e.name), h(Pair, { c: e })))),
+        Menu ? h('div', { className: 'dshc-plm' }, h(Menu, { open: picking, onClose: () => setPicking(false), selectedId: current, align: 'start', selection: 'fill', maxVisibleRows: 12, onSelect: (id) => { const e = entries.find((x) => key(x) === id); if (e) pick(e) },
+          items: [{ id: 'heads', disabled: true, label: h('span', { className: 'dshc-pmi', 'data-dsh-cockpit-card': '' }, h('span', { className: 'dshc-trunc' }, 'Projects'), h(Heads)) },
+            ...entries.map((e) => ({ id: key(e), label: h('span', { className: 'dshc-pmi', 'data-dsh-cockpit-card': '' }, h('span', { className: 'dshc-trunc' }, e.name), h(Pair, { c: e })) }))],
+          anchor: h('button', { type: 'button', className: 'dshc-plb', 'aria-haspopup': 'menu', 'aria-expanded': picking, onClick: () => setPicking(!picking) }, h('span', { className: 'dshc-trunc' }, known ? known.name : 'Show all'), h(Pair, { c: known || all, icons: true }), icon('IconChevronDownOutlineRegular', 14)) })) : null,
+        h('div', { className: 'dshc-hqmain' },
+          waits.length ? h('div', { className: 'dshc-waits' }, waits.map((w) => h(Wait, { key: w.sessionId + w.kind, w, titles, openSession }))) : null,
+          body.length ? body : waits.length ? null : h('p', { className: 'dshc-agnote' }, tab === 'updates' ? 'Nothing needs you.' : named ? 'No open ideas.' : 'Restart DSH to see the ideas of every board here.'),
+          tab === 'updates' && resolved.length ? h('button', { type: 'button', className: 'dshc-done-h', 'aria-expanded': showDone, onClick: () => setShowDone(!showDone) }, chevIcon(showDone), 'Resolved ' + resolved.length) : null,
+          tab === 'updates' && showDone ? resolved.map(thread) : null)),
+      h(AllDialog, { open: asking, own, close: () => setAsking(false), confirm: () => { setAsking(false); turn(true) } })))
+  }
+
+  /** The opening card of a session started with Refine: the idea, and behind it what else the agent got. */
+  function RefineCard({ data, openInbox }) {
+    const [open, setOpen] = React.useState(false)
+    const Bubble = host('UserMessageBubble') || 'div'
+    const at = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(data.time)
+    return h('div', { className: 'dshc-reply', 'data-refine': data.id, role: 'group', 'aria-label': 'Refine idea ' + data.id },
+      h('div', { className: 'dshc-reply-w' }, h(Bubble, { className: 'dshc-reply-b' },
+        h('button', { type: 'button', className: 'dshc-reply-h', title: 'Open the Inbox', onClick: openInbox }, 'Refine idea ' + data.id + ' · ' + data.board),
+        h('div', { className: 'dshc-reply-t', dir: 'auto' }, data.text),
+        data.note ? h('div', { className: 'dshc-rf-note', dir: 'auto' }, data.note) : null,
+        h('button', { type: 'button', className: 'dshc-rf-more', 'aria-expanded': open, onClick: () => setOpen(!open) }, chevIcon(open), 'What the agent also gets'),
+        open ? h('dl', { className: 'dshc-rf-dl' }, data.rows.flatMap(([k, v]) => [h('dt', { key: k }, k), h('dd', { key: k + 'v' }, v)])) : null)),
+      h('span', { className: 'dshc-reply-at' }, at))
+  }
+
+  /** The sidebar entry's count: what is on the user's list, in every session. */
+  function HqBadge() {
+    const { data } = useUpdates('')
+    return data ? h(UpdateCount, { threads: data.threads, waiting: ((data.hq || {}).waiting || []).length, 'data-updates-badge': '', 'data-dsh-cockpit-card': '' }) : null
+  }
+  return { HqPage, HqBadge, RefineCard }
+}
+
+return { HQ_CSS, parseRefine, hqModel, ideaAge, makeHq }
 })()
 };
 var require = (name) => (Object.prototype.hasOwnProperty.call(__local, name) ? __local[name] : shellRequire(name));
@@ -1746,7 +1993,10 @@ const { inboxCount, inboxOf, inboxPrompts, openInbox, shownInbox } = require('..
 const { makeCommandBox, copyStep, copyText } = require('./command-box.js')
 const { SEG_GAP, SEG_HEIGHT, SEG_MIN, SEG_RADIUS, fillWidth, halfFill, segmentRadius, segmentWidths, segmentsNeed, stackRuns, wholePx } = require('./segments.js')
 const { edgeId, graphFocus, graphLayout } = require('./graph.js')
-const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, makeUpdates, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
+const { REPLY_NODE, UPDATES_CSS, agentWait, boardAsks, boardConversations, isAsk, makeUpdates, messageCard, orderThreads, threadWaits, replyDefinition, SIGNAL_NODE, signalDefinition, withAgent, withAsks } = require('./updates.js')
+const { HQ_CSS, makeHq, parseRefine } = require('./hq.js')
+const REFINE_NODE = 'cockpit-refine-idea'
+const refineDefinition = messageCard(REFINE_NODE, parseRefine)
 const h = React.createElement
 
 /**
@@ -2082,7 +2332,9 @@ const CSS = [
   '.dshc-card-out{margin:4px 0 4px 4px;max-height:260px;overflow:auto;white-space:pre;font-family:' + MONO + ';font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
 ].join('\n')
 
-const { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesPage, UpdatesBadge, UpdatesStrip, ReplyCard, SignalLine } = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const updatesUi = makeUpdates(React, { primitives, whenText: (...a) => whenText(...a), chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(12), CommandBox, url: 'api/dsh-cockpit/updates', pollMs: POLL_MS })
+const { useUpdates, want, spinner, TopBar, UpdatesView, UpdatesStrip, ReplyCard, SignalLine } = updatesUi
+const { HqPage, HqBadge, RefineCard } = makeHq(React, { primitives, chevIcon: (open) => chevIcon(open), warnIcon: () => warnIcon(14), trayIcon: () => trayIcon(), ui: updatesUi, rules: { boardConversations, isAsk, orderThreads, threadWaits } })
 
 function useStyle() {
   React.useEffect(() => {
@@ -2094,7 +2346,7 @@ function useStyle() {
       document.head.appendChild(el)
     }
     // A reloaded bundle replaces the rules of the one before it.
-    const css = CSS + '\n' + UPDATES_CSS
+    const css = CSS + '\n' + UPDATES_CSS + '\n' + HQ_CSS
     if (el.textContent !== css) el.textContent = css
   }, [])
 }
@@ -3075,18 +3327,22 @@ function useTitles(summaries) {
   return React.useMemo(() => Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s && s.title])), [summaries])
 }
 
-/** HQ, the left sidebar's page of every session's updates, and its icon. */
+/** HQ, the left sidebar's page of every board's updates and ideas, and its icon. */
 const UPDATES_PANEL = 'cockpit-updates'
 function UpdatesMain({ useSessions, openSession }) {
   useStyle()
   const now = useMinute()
   const sessions = typeof useSessions === 'function' ? useSessions((st) => st.byId) || NO_TITLES : NO_TITLES
   const titles = useTitles(sessions)
-  return h('div', { 'data-dsh-cockpit-board': '' }, h(UpdatesPage, { now, titles, sessions, openSession }))
+  return h('div', { 'data-dsh-cockpit-board': '' }, h(HqPage, { now, titles, sessions, openSession }))
 }
 function UpdateSignalNode({ node, openUpdates }) {
   useStyle()
   return h(SignalLine, { data: node.data, openUpdates })
+}
+function RefineNode({ node, openInbox }) {
+  useStyle()
+  return h(RefineCard, { data: node.data, openInbox })
 }
 function UpdateReplyNode({ node, openUpdates }) {
   useStyle()
@@ -3362,10 +3618,10 @@ function apply(ctx) {
   if (typeof ctx.inject === 'function') {
     // Replies sent from Updates draw as a card in the chat instead of the text the agent gets.
     ctx.inject(['uiConversation'], (chatCtx) => {
-      for (const [key, definition, View] of [[REPLY_NODE, replyDefinition, UpdateReplyNode], [SIGNAL_NODE, signalDefinition, UpdateSignalNode]]) {
+      for (const [key, definition, View] of [[REPLY_NODE, replyDefinition, UpdateReplyNode], [SIGNAL_NODE, signalDefinition, UpdateSignalNode], [REFINE_NODE, refineDefinition, RefineNode]]) {
         chatCtx.slots.inject('conversation.chat.node', () => chatCtx.slots.register({
           name: 'conversation.chat.node', key,
-          inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }) }),
+          inject: () => ({ openUpdates: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'updates' } }), openInbox: () => ctx.sidebarRight.openTab(KIND, { params: { view: 'inbox' } }) }),
         }, View))
         chatCtx.uiConversation.events.register(definition)
       }
@@ -3400,7 +3656,7 @@ function apply(ctx) {
   // HQ: a left sidebar entry with its count, and the page it opens.
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: UPDATES_PANEL, inject: () => ({ openSession: (id) => ctx.uiWorkspace.openSession(id) }) }, UpdatesMain))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: UPDATES_PANEL, order: 15, label: () => 'HQ' }, HqIcon))
-  ctx.slots.inject('sidebar.panellist.trailing', () => ctx.slots.register({ name: 'sidebar.panellist.trailing', id: UPDATES_PANEL }, UpdatesBadge))
+  ctx.slots.inject('sidebar.panellist.trailing', () => ctx.slots.register({ name: 'sidebar.panellist.trailing', id: UPDATES_PANEL }, HqBadge))
   // One card per board tool, keyed by its wire name.
   for (const key of TOOLS) {
     ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key }, BoardToolRow))

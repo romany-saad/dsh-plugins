@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
-import { boardAsks, holdLight, makeUpdates, parseReply, readView, threadWaits, withAgent } from '../client/src/updates.js'
+import { boardAsks, holdLight, parseReply, readView, threadWaits, withAgent } from '../client/src/updates.js'
 import * as plugin from '../index.js'
 import { createAsks } from '../lib/asks.js'
 import { createRelay, unreachableText } from '../lib/relay.js'
@@ -12,6 +12,7 @@ import { createStore } from '../lib/store.js'
 import { createBoardTools } from '../lib/tools.js'
 import { createUpdates, createUpdatesTool, updatesContext } from '../lib/updates.js'
 import { createHost, load } from './cordis-host.mjs'
+import { draw } from './draw.mjs'
 import { exec, tempHome } from './helpers.mjs'
 
 const ask = { action: 'post', title: 'Keep old links?', text: 'Saved links will break.', replies: ['Redirect', 'No, leave it'], suggested: 'Redirect', step: '1' }
@@ -449,19 +450,6 @@ test('the context: decisions on the steps in progress and next, and steps waitin
 
 // ---- What the user sees ----
 
-/** The Updates list as elements, components expanded, without a browser. */
-function draw(data, name = 'UpdatesView', props = {}) {
-  const React = { createElement: (type, p, ...children) => ({ type, props: p || {}, children }), useState: (v) => [v, () => {}], useRef: () => ({}), useEffect: () => {} }
-  const StateDot = ({ state }) => ({ type: 'dot', props: { state }, children: [] })
-  const CommandBox = ({ command }) => ({ type: 'code', props: { command }, children: [command] })
-  const ui = makeUpdates(React, { primitives: () => ({ StateDot }), whenText: () => '', chevIcon: () => null, warnIcon: () => null, CommandBox })
-  const out = []
-  const walk = (n) => { if (n === null || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(walk); if (typeof n.type === 'function') return walk(n.type(n.props)); out.push(n); n.children.forEach(walk) }
-  const text = (n) => (n === null || n === undefined || n === false ? '' : Array.isArray(n) ? n.map(text).join('') : typeof n !== 'object' ? String(n) : typeof n.type === 'function' ? text(n.type(n.props)) : text(n.children))
-  walk(ui[name]({ data, sessionId: 'a', now: 0, act: async () => {}, ...props }))
-  const card = (id) => { const from = out.findIndex((n) => n.props['data-update'] === id); const all = []; const inner = (n) => { if (n === null || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(inner); if (typeof n.type === 'function') return inner(n.type(n.props)); all.push(n); n.children.forEach(inner) }; inner(out[from]); return { all, buttons: all.filter((n) => n.type === 'button').map(text), text: text(out[from]) } }
-  return { out, card, text: out.length ? text(out[0]) : '' }
-}
 const t = (id, more) => ({ id, sessionId: 'a', title: 'T' + id, state: 'open', updatedAt: '2026-01-01', messages: [{ from: 'agent', text: 'x' }], ...more })
 
 test('the list: an ask has Resolve and its command, news has Got it, an answered one a spinner and no buttons of its own', () => {
@@ -488,7 +476,8 @@ test('answering or resolving moves no card and no board group; only a new update
   const at = (n) => '2026-01-01T00:00:0' + n
   const threads = [t('U1', { board: 'x' }), t('U2', { board: 'y' }), t('U3', { board: 'x' }), t('U10', { board: 'z' }), t('U11', { fyi: true, board: 'y' })].map((x) => ({ ...x, updatedAt: at(1) }))
   const view = (list, hq = true) => {
-    const { out } = draw({ handover: true, threads: list, boardSessions: {} }, 'UpdatesView', hq ? { sessionId: undefined, titles: {}, sessions: {} } : {})
+    const boards = ['z', 'x', 'y'].map((key) => ({ key, project: 'p', items: [], sessions: [] }))
+    const { out } = draw({ handover: true, threads: list, boardSessions: {}, hq: { projects: [{ id: 'p', name: 'p' }], boards, waiting: [] } }, hq ? 'HqPage' : 'UpdatesView')
     return [out.filter((n) => 'data-update' in n.props).map((n) => n.props['data-update']), out.filter((n) => 'data-board' in n.props).map((n) => n.props['data-board'])]
   }
   assert.deepEqual(view(threads), [['U10', 'U3', 'U1', 'U2', 'U11'], ['z', 'x', 'y']])
@@ -506,8 +495,9 @@ test('answering or resolving moves no card and no board group; only a new update
 
 test('a card with the agent is counted nowhere as waiting for the user', () => {
   const data = { handover: true, boardSessions: {}, threads: [t('U1', { board: 'x' }), t('U2', { board: 'x', pending: { id: 'm' } }), t('U3', { board: 'y', pending: { id: 'n' } })] }
-  const { out, text } = draw(data, 'UpdatesView', { sessionId: undefined, titles: {}, sessions: {} })
-  assert.deepEqual(out.filter((n) => 'data-open-updates' in n.props).map((n) => n.children[0]), [1], 'y has none, x has one')
+  const inHq = { ...data, hq: { projects: [{ id: 'p', name: 'p' }], boards: ['x', 'y'].map((key) => ({ key, project: 'p', items: [], sessions: [] })), waiting: [] } }
+  const { out, text } = draw(inHq, 'HqPage')
+  assert.deepEqual(out.filter((n) => 'data-open-updates' in n.props).map((n) => n.children[0]), [1, 1], 'the project and x; y has none')
   assert.doesNotMatch(text, /Nothing needs you/)
   assert.match(draw(data, 'TopBar', { tab: 'tasks' }).text, /^TasksUpdates1Inbox/)
   assert.equal(draw(data, 'UpdatesStrip').text, 'Needs you: TU1Updates ›')
@@ -544,16 +534,17 @@ test('the light stays where it is on the edge when its card changes size', () =>
 
 test('a count of updates is orange only when one of them asks for something, and says so in words', () => {
   const news = (id, more) => t(id, { fyi: true, board: 'x', ...more })
-  const counts = (threads, name, props) => draw({ handover: true, boardSessions: {}, threads }, name, props).out.filter((n) => 'data-open-updates' in n.props).map((n) => [n.children[0], n.props.className, n.props.title])
-  const everywhere = (threads) => [counts(threads, 'TopBar', { tab: 'tasks' }), counts(threads, 'UpdatesView', { sessionId: undefined, titles: {}, sessions: {} })]
+  const hq = { projects: [{ id: 'p', name: 'p' }], boards: [{ key: 'x', project: 'p', items: [], sessions: [] }], waiting: [] }
+  const counts = (threads, name, props) => draw({ handover: true, boardSessions: {}, threads, hq }, name, props).out.filter((n) => 'data-open-updates' in n.props).map((n) => [n.children[0], n.props.className, n.props.title])
+  const everywhere = (threads) => [counts(threads, 'TopBar', { tab: 'tasks' }), counts(threads, 'HqPage'), counts(threads, 'HqBadge')]
   const cases = [
     [[news('U1'), news('U2')], [2, 'dshc-n dshc-nq', '2 open, only news']],
     [[news('U1'), t('U2', { board: 'x' })], [2, 'dshc-n', '2 open, 1 needs you']],
     [[t('U1', { board: 'x' }), t('U2', { board: 'x' })], [2, 'dshc-n', '2 open, 2 need you']],
     [[news('U1'), t('U2', { board: 'x', pending: { id: 'm' } })], [1, 'dshc-n dshc-nq', '1 open, only news']],
   ]
-  for (const [threads, want] of cases) assert.deepEqual(everywhere(threads), [[want], [want]], want[2])
-  assert.deepEqual(everywhere([t('U2', { board: 'x', pending: { id: 'm' } })]), [[], []])
+  for (const [threads, want] of cases) assert.deepEqual(everywhere(threads), [[want], [want, want], [want]], want[2])
+  assert.deepEqual(everywhere([t('U2', { board: 'x', pending: { id: 'm' } })]), [[], [], []])
 })
 
 test('the tabs: Updates counts in orange, Inbox its open items in grey', () => {

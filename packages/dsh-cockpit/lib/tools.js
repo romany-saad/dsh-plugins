@@ -697,7 +697,7 @@ export function createBoardTools({ store, asked, named = () => false, decided = 
         const at = store.now()
         if (action === 'add') {
           const id = nextInboxId(all, current.inboxSeq)
-          const item = orderInboxItem({ id, text: args.text.trim(), state: 'open', source: args.source ?? 'chat', note: typeof args.note === 'string' && args.note.trim() ? args.note.trim() : undefined, addedAt: at })
+          const item = orderInboxItem({ id, text: args.text.trim(), state: 'open', source: args.source ?? 'chat', sessionId: by(exec), note: typeof args.note === 'string' && args.note.trim() ? args.note.trim() : undefined, addedAt: at })
           return { board: { ...current, inbox: [...inbox, item], inboxSeq: Number(id.slice(1)) }, write: true, items: [item], previous: [] }
         }
         const byId = new Map(all.map((i) => [i.id, i]))

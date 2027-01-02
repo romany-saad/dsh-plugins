@@ -117,7 +117,7 @@ export function createRouteHandlers(dataDir, { drift = false, links = {}, inboxS
 }
 
 /** The Updates route: the threads and the switch, and the user's reply, resolve, reopen and close. */
-export function createUpdatesHandler({ updates, asks, deliver, bindings = async () => new Map(), signal = async () => {} }) {
+export function createUpdatesHandler({ updates, asks, deliver, hq, bindings = async () => new Map(), signal = async () => {} }) {
   // A thread written before its session opened a board takes the one it has now.
   const view = async (sessionId) => {
     const v = updates.view(sessionId)
@@ -129,7 +129,8 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
       if (board && !boardSessions[board]) boardSessions[board] = [...new Set([...[...now].filter(([, key]) => key === board).map(([id]) => id), ...threads.filter((t) => t.board === board).map((t) => t.sessionId)])]
     }
     // handover: open threads say themselves whether they are with the agent (an older host's do not).
-    return { ...v, handover: true, boardSessions, threads }
+    // HQ asks without a session: the projects, the ideas and the sessions that wait for the user.
+    return { ...v, handover: true, boardSessions, threads, ...(hq && !sessionId ? { hq: { ...await hq.view(threads), unattended: updates.unattendedSessions() } } : {}) }
   }
   /** The user's turn in a thread goes to its agent; when it cannot, the thread stays theirs and says why. */
   const hand = async (id, write, content) => {
@@ -146,8 +147,9 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
   }
   return async (request) => {
     if (request.method !== 'POST') return json(await view(param(request, 'sessionId')))
+    let a
     try {
-      const a = await request.json()
+      a = await request.json()
       let failed
       if (a.action === 'reply') failed = await hand(a.id, (messageId) => updates.userReply(a.id, a.text, messageId), (t) => replyPrompt(t, a.text))
       else if (a.action === 'resolve' && !updates.get(a.id).fyi) {
@@ -157,10 +159,14 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
       else if (a.action === 'reopen') await signal((await asks.reopen(a.id, () => updates.userResolve(a.id, false))).thread.sessionId)
       else if (a.action === 'close') await asks.close(a.id, () => updates.userClose(a.id))
       else if (a.action === 'unattended') await updates.setUnattended(a)
+      else if (hq && (a.action === 'drop' || a.action === 'undrop')) await hq.drop(a.board, a.item, a.action === 'drop')
+      else if (hq && a.action === 'refine') return json(await hq.refine(a))
       else return json({ error: 'unknown action' }, 400)
       return failed ? json({ error: failed, view: await view(a.sessionId) }, 502) : json(await view(a.sessionId))
     } catch (error) {
       if (error instanceof BoardError || error instanceof SyntaxError) return json({ error: error.message }, 400)
+      // DSH's own refusal, such as no model chosen yet, is for the user.
+      if (a?.action === 'refine') return json({ error: 'The session could not start: ' + (error?.message ?? error) }, 502)
       throw error
     }
   }
@@ -175,10 +181,9 @@ export function createUpdatesHandler({ updates, asks, deliver, bindings = async 
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {{ dataDir: string, config: ReturnType<typeof import('./config.js').resolveConfig> }} options
  */
-export function registerRoutes(ctx, { dataDir, config, updates, asks, deliver, signal }) {
+export function registerRoutes(ctx, { dataDir, config, store = createStore({ dataDir }), updates, asks, hq, deliver, signal }) {
   if (updates) {
-    const store = createStore({ dataDir })
-    const handle = createUpdatesHandler({ updates, asks, deliver, signal, bindings: () => store.readBindings() })
+    const handle = createUpdatesHandler({ updates, asks, hq, deliver, signal, bindings: () => store.readBindings() })
     ctx.connection.fetch.register({
       path: UPDATES_ROUTE,
       methods: ['GET', 'POST'],

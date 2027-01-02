@@ -26,6 +26,10 @@
       "type": "string",
       "description": "Free-form reference to the parent ticket."
     },
+    "project": {
+      "type": "string",
+      "description": "The folder the board belongs to in HQ: the main repository of the folder its session works in, or that folder. Set by HQ when it first finds it."
+    },
     "revision": {
       "type": "integer",
       "minimum": 0,
@@ -270,6 +274,10 @@
             "panel"
           ],
           "description": "Where the text came from."
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "The session it was noted in."
         },
         "note": {
           "type": "string"
