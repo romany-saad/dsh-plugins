@@ -1,12 +1,29 @@
 // The way of the user's answer to the agent and back: it hands the message to
 // the session, and when the agent's turn that took it ends with the thread
 // neither resolved nor replied in, the thread returns to the user's list.
+import { randomUUID } from 'node:crypto'
 
 /** Why the session did not take a message, for the user. */
 export function unreachableText(error) {
   if (error?.code === 'session/archived') return 'This conversation is archived, so its agent cannot be reached.'
   if (error?.code === 'session/not-found') return 'This conversation no longer exists, so its agent cannot be reached.'
   return 'The agent could not be reached: ' + (error?.message ?? error)
+}
+
+/** The user's turn in a thread goes to its agent; when it cannot, the thread stays theirs and says why (the returned text). */
+export function createHand({ asks, deliver }) {
+  return async (id, write, content) => {
+    const messageId = randomUUID()
+    const opened = await asks.reopen(id, () => write(messageId))
+    const { thread } = opened
+    try {
+      await deliver(thread, content(thread, messageId), messageId)
+    } catch (error) {
+      const why = unreachableText(error)
+      await asks.undeliver(opened, messageId, why)
+      return why
+    }
+  }
 }
 
 /**

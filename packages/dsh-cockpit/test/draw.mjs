@@ -8,9 +8,10 @@ export function draw(data, name = 'UpdatesView', props = {}, { host = {}, state 
     useState: (v) => { const first = typeof v === 'function' ? v() : v; const key = JSON.stringify(first); return [key in state ? state[key] : first, () => {}] } }
   const StateDot = ({ state: dot }) => ({ type: 'dot', props: { state: dot }, children: [] })
   const CommandBox = ({ command }) => ({ type: 'code', props: { command }, children: [command] })
+  const CopyButton = ({ text: value }) => ({ type: 'copy', props: { text: value }, children: [] })
   const shared = { primitives: () => ({ StateDot, ...host }), chevIcon: () => null, warnIcon: () => null, trayIcon: () => null }
   const act = props.act || (async () => {})
-  const list = makeUpdates(React, { ...shared, whenText: () => '', CommandBox })
+  const list = makeUpdates(React, { ...shared, whenText: () => '', CommandBox, CopyButton })
   const ui = { ...list, ...makeHq(React, { ...shared, ui: { ...list, useUpdates: () => ({ data, act }) }, rules: updates }) }
   const out = []
   const each = (n, fn) => { if (n === null || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach((x) => each(x, fn)); if (typeof n.type === 'function') return each(n.type({ ...n.props, children: n.children }), fn); fn(n); each(n.children, fn) }
