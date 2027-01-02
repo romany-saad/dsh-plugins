@@ -1,5 +1,9 @@
 # Changelog
 
+### Not released yet
+
+- **The progress bar in Tasks is whole again.** In 0.6.0-rc.14 its segments and the words under it stood apart, and so did the count of steps that need you: they had taken the styles of two newer parts.
+
 ## 0.6.0-rc.14
 
 You can now run the command of an update right from its card, without copying it into a terminal.

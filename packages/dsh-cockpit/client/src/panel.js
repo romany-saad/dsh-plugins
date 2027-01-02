@@ -103,6 +103,7 @@ const CSS = [
   '.dshc-cmd code{font-family:' + MONO + ';font-size:12px;line-height:18px;padding:3px 0;color:var(--dshc-p);white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}',
   // The host's small outline button (ui-primitives Button, variant outline, size sm), 24 px tall in a box.
   '.dshc-btn{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:var(--dsw-radius-sm,6px);border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));background:transparent;color:var(--dshc-p);font:inherit;font-size:12px;font-weight:500;line-height:1;cursor:pointer;white-space:nowrap;flex:none}',
+  '.dshc-btn:disabled{opacity:.5;cursor:default}',
   '.dshc-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
   '.dshc-btn[data-copy-state=failed]{color:var(--dshc-err)}',
   '.dshc-prob{display:grid;grid-template-columns:16px minmax(0,1fr) 20px;column-gap:8px;align-items:start;width:100%;min-height:28px;padding:4px 0;border:0;background:none;font:inherit;font-size:12px;line-height:18px;color:var(--dshc-p);text-align:left;cursor:pointer}',

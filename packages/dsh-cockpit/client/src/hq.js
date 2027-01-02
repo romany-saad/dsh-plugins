@@ -12,7 +12,7 @@ export const HQ_CSS = [
   '.dshc-pl button{display:flex;flex:none;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;color:var(--dshc-p);text-align:left;cursor:pointer}',
   '.dshc-pl button:hover{background:var(--dshc-l1)}.dshc-pl button[aria-current]{background:var(--dshc-l2);font-weight:500}.dshc-pl .dshc-trunc,.dshc-pmi .dshc-trunc{flex:1}',
   '.dshc-plh{display:flex;justify-content:flex-end;padding:0 8px 2px}',
-  '.dshc-pp{display:inline-flex;flex:none;gap:8px}.dshc-pc{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;width:24px;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dshc-s)}.dshc-pc[data-ask]{color:var(--dshc-warn);font-weight:500}',
+  '.dshc-pair{display:inline-flex;flex:none;gap:8px}.dshc-pc{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;width:24px;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--dshc-s)}.dshc-pc[data-ask]{color:var(--dshc-warn);font-weight:500}',
   '.dshc-plm{display:none;margin-bottom:16px}.dshc-plb{display:flex;align-items:center;gap:10px;max-width:100%;height:36px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l3,var(--dshc-border));border-radius:var(--dsw-radius-md,8px);background:none;font:inherit;font-size:13px;font-weight:500;color:var(--dshc-p);cursor:pointer}.dshc-plb>svg{flex:none}.dshc-plb .dshc-pc{width:auto}',
   '.dshc-pmi{display:flex;align-items:center;gap:12px;width:min(244px,70vw)}',
   '.dshc-pj{display:flex;flex-direction:column;gap:20px}.dshc-pjh{display:flex;align-items:center;gap:8px;margin:0;padding-bottom:8px;border-bottom:1px solid var(--dshc-border);font-size:15px;line-height:22px;font-weight:600}.dshc-pjh svg{flex:none}.dshc-pjh .dshc-n{font-size:13px}',
@@ -101,9 +101,9 @@ export function makeHq(React, { primitives, chevIcon, warnIcon, trayIcon, ui, ru
   /** A project's two numbers, in fixed columns; nothing stands for zero. */
   function Pair({ c, icons }) {
     const one = (n, words, ask, i) => h('span', { className: 'dshc-pc', 'data-ask': ask ? '' : undefined, ...(n ? { role: 'img', title: words, 'aria-label': ' ' + words } : {}) }, n ? [icons ? h('span', { key: 'i', className: 'dshc-pi' }, i) : null, short(n)] : null)
-    return h('span', { className: 'dshc-pp' }, one(c.up, upWords(c), c.asks, mail()), one(c.ideas, inWords(c), false, tray()))
+    return h('span', { className: 'dshc-pair' }, one(c.up, upWords(c), c.asks, mail()), one(c.ideas, inWords(c), false, tray()))
   }
-  const Heads = () => h('span', { className: 'dshc-pp' }, h('span', { className: 'dshc-pc', title: 'Updates' }, mail()), h('span', { className: 'dshc-pc', title: 'Ideas in the inbox' }, tray()))
+  const Heads = () => h('span', { className: 'dshc-pair' }, h('span', { className: 'dshc-pc', title: 'Updates' }, mail()), h('span', { className: 'dshc-pc', title: 'Ideas in the inbox' }, tray()))
 
   /** A board's conversations, latest first: as many as fit on its line, the rest in a menu. */
   function Links({ ids, titles, openSession }) {
