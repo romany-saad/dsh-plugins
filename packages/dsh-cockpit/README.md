@@ -85,7 +85,14 @@ The strip above the message box says what needs you, and opens it. On **Tasks**,
 
 ### After you answer
 
-Your answer wakes the agent. The update stays where it is and turns into a pane of blue glass, with **With the agent** in its header and a light in blue, green, yellow and red that travels slowly round its border; it keeps still when your system asks for less motion. It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
+Your answer wakes the agent. **If it is working, your answer waits** and becomes its next turn, so it does not pull the agent away from what it is doing. The update then says **Queued**, and its step **U5 is queued**. Press **Send now** to put it into the running turn instead. The same goes for **Resolve** and for the result of a command you ran.
+
+- Several answers are taken in order, one turn each. Another message in the same update goes along with the first.
+- DSH lists them above the message box too. You can edit, send or remove them there, and the update follows. If you remove one, the agent does not get it: your words stay in the update, marked **Not sent**, and it waits for you again.
+- **Stop** keeps the queue. It goes on with your next message in the chat, or with **Send now**.
+- When DSH restarts, its queue is emptied. Such an answer is marked **Not sent** as well, so give it again.
+
+Once the agent takes it, the update stays where it is and turns into a pane of blue glass, with **With the agent** in its header and a light in blue, green, yellow and red that travels slowly round its border; it keeps still when your system asks for less motion. It no longer counts as waiting for you. You can still add a reply. On **Tasks**, its step says **U5 is with the agent**. The agent decides whether it is settled:
 
 - **Settled:** it closes the update with a one-line reason, and the update goes to **Resolved**, at the bottom. The step goes on.
 - **Something is missing:** it replies there, and the update looks as before and waits for you again, in the same place. This is also how **Resolve** works: you say it is done, and the agent checks, for example that the PR is really merged.

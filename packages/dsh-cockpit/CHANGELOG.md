@@ -2,6 +2,8 @@
 
 ### Not released yet
 
+- **Your answers no longer interrupt a working agent.** A reply, a quick reply, **Resolve** and the result of a command you ran now wait in DSH's queue and become the agent's next turn, in order. The update says **Queued**; **Send now** puts it into the running turn. An idle agent still starts at once.
+- **The queue above the message box and the update stay in step.** Edit, send or remove a message there, and the update follows. One that is removed is marked **Not sent** and the update waits for you again. This also happens when DSH restarts, as that empties its queue.
 - **The top of the Board tab stays in view while you scroll:** Tasks, Updates and Inbox, the Unattended switch, and the line about your inbox. In HQ the tabs and the switch stay as well. In a very low window they scroll along, to leave room.
 - **The progress bar in Tasks is whole again.** In 0.6.0-rc.14 its segments and the words under it stood apart, and so did the count of steps that need you: they had taken the styles of two newer parts.
 
